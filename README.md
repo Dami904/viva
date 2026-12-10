@@ -1,5 +1,7 @@
 # Viva
 
+**Live site and browser verifier: [viva-sealed-exam.vercel.app](https://viva-sealed-exam.vercel.app)**
+
 AI benchmarks leak once they're public, and private ones you just have to trust. Viva keeps the test secret,
 proves on Arc that it never changed, and pays the winner in USDC, with encryption built to outlast quantum
 computers. An exam with a prize is the way we show it working.

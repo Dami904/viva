@@ -25,3 +25,6 @@ Thumbs.db
 
 # fetched by `pnpm contracts:deps`
 contracts/lib
+
+# Vercel CLI link (project id) and pulled env
+.vercel

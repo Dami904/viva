@@ -113,8 +113,8 @@ The code can run on Arc and Walrus mainnet (`src/network.ts`), and both contract
 
 - **No outside audit.** The contracts have been reviewed, mutation-tested (every guard caught) and fuzzed, but not
   audited by a third party. Keep prizes small until they are.
-- **The deployed contracts don't have the latest fixes.** A later review fixed three issues on the
-  `olympix-review` branch, which isn't deployed. Until it is, the deployed contracts:
+- **The deployed contracts don't have the latest fixes.** A later security review fixed three issues on
+  the `contracts-v2` branch, which isn't deployed. Until it is, the deployed contracts:
   - accept a token address with no code (harmless here: the address is fixed USDC, checked at deploy);
   - can revert, instead of returning false, when `parseNumber` is called with a very long input (scoring is
     unaffected);

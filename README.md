@@ -113,6 +113,13 @@ Each mainnet contract was checked on-chain after deployment: its transaction cre
 exact bytecode with USDC (`0x3600…0000`) as the constructor argument, and its live code hash is the same as the
 testnet build's. No mainnet round has run yet.
 
+Source code for all four contracts is verified on Sourcify (creation and runtime code both match):
+[SealedExam mainnet](https://repo.sourcify.dev/5042/0xfb6dd37fb42e6d2ad42f70bb6978e916c45cd1b4),
+[PrivateExam mainnet](https://repo.sourcify.dev/5042/0x42cd666995c79aa9d38420ef5def21f8fe331185),
+[SealedExam testnet](https://repo.sourcify.dev/5042002/0x53ba2e55b62f5f2a17eb0c329b745b9ea01f12e3),
+[PrivateExam testnet](https://repo.sourcify.dev/5042002/0x0ff29042e72b3471243ca09b96de2f56ebaa17ef).
+The testnet explorer (Blockscout) shows both testnet contracts as verified.
+
 None of these contracts has an owner, an upgrade path or a pause.
 
 ## Where this goes

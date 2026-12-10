@@ -118,7 +118,10 @@ Source code for all four contracts is verified on Sourcify (creation and runtime
 [PrivateExam mainnet](https://repo.sourcify.dev/5042/0x42cd666995c79aa9d38420ef5def21f8fe331185),
 [SealedExam testnet](https://repo.sourcify.dev/5042002/0x53ba2e55b62f5f2a17eb0c329b745b9ea01f12e3),
 [PrivateExam testnet](https://repo.sourcify.dev/5042002/0x0ff29042e72b3471243ca09b96de2f56ebaa17ef).
-The testnet explorer (Blockscout) shows both testnet contracts as verified.
+Both explorers (Blockscout) show all four as verified: [SealedExam](https://explorer.arc.io/address/0xfb6dd37fb42e6d2ad42f70bb6978e916c45cd1b4?tab=contract) and
+[PrivateExam](https://explorer.arc.io/address/0x42cd666995c79aa9d38420ef5def21f8fe331185?tab=contract) on mainnet, and both testnet
+contracts. Blockscout marks them as a partial match because the build leaves out the compiler's metadata hash
+(`bytecode_hash = "none"` in `contracts/foundry.toml`); the code itself matches.
 
 None of these contracts has an owner, an upgrade path or a pause.
 

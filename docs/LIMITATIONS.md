@@ -106,7 +106,7 @@ A private round keeps the questions, the answer key and the answers off the publ
 
 ## Mainnet
 
-The code can run on Arc and Walrus mainnet (`src/network.ts`), but nothing is deployed there yet, and:
+The code can run on Arc and Walrus mainnet (`src/network.ts`), and both contracts are deployed there (README, Deployed), but no mainnet round has run yet, and:
 
 - **No outside audit.** The contracts have been reviewed, mutation-tested (every guard caught) and fuzzed, but not
   audited by a third party. Keep prizes small until they are.

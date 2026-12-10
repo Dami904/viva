@@ -46,7 +46,7 @@ its nonce. The three-minute wait and second lookup in `reconcile` are a margin a
 | The public JSON-RPC endpoint answers `suix_getAllBalances` with "Method not found. JSON-RPC on public fullnodes has been deprecated". The gRPC client (`SuiGrpcClient`, `https://fullnode.testnet.sui.io:443`) and GraphQL (`https://graphql.testnet.sui.io/graphql`) work. | Measured (9 Dec 2026) |
 | The Walrus testnet exchange object `0xf4d164ea…9073` swapped 0.1 SUI for 0.1 WAL through `wal_exchange::exchange_all_for_wal`. | Measured |
 
-## Mainnet (switch built; nothing deployed there yet)
+## Mainnet (contracts deployed 10 Dec 2026; no round yet)
 
 Testnet comes first. These are recorded so the move is configuration, not research.
 

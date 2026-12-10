@@ -102,7 +102,18 @@ pnpm web                                        # the landing page and browser v
 | Private rounds (`PrivateExam`) | [`0x0ff29042e72b3471243ca09b96de2f56ebaa17ef`](https://explorer.testnet.arc.io/address/0x0ff29042e72b3471243ca09b96de2f56ebaa17ef) |
 | Its deploy transaction | [`0xd831df42…e43a6876a`](https://explorer.testnet.arc.io/tx/0xd831df42a83992bcde24621472ecc113b3350c6f1ee13e828d84bc6e43a6876a) |
 
-Neither contract has an owner, an upgrade path or a pause.
+| | Arc mainnet (chain 5042), deployed 10 Dec 2026 |
+|---|---|
+| Public rounds (`SealedExam`) | [`0xfb6dd37fb42e6d2ad42f70bb6978e916c45cd1b4`](https://explorer.arc.io/address/0xfb6dd37fb42e6d2ad42f70bb6978e916c45cd1b4) |
+| Deploy transaction | [`0x6872f6ca…d8f2450a`](https://explorer.arc.io/tx/0x6872f6caeabee12d655c72cce96e0d825b9a7ee2f70c8c9f46675340d8f2450a) |
+| Private rounds (`PrivateExam`) | [`0x42cd666995c79aa9d38420ef5def21f8fe331185`](https://explorer.arc.io/address/0x42cd666995c79aa9d38420ef5def21f8fe331185) |
+| Its deploy transaction | [`0x9a88e0cc…017aaa81`](https://explorer.arc.io/tx/0x9a88e0ccf1cfd9b4ea8b346594b92ba96fe62f45f2fde1ad14ff5723017aaa81) |
+
+Each mainnet contract was checked on-chain after deployment: its transaction created that address from this repo's
+exact bytecode with USDC (`0x3600…0000`) as the constructor argument, and its live code hash is the same as the
+testnet build's. No mainnet round has run yet.
+
+None of these contracts has an owner, an upgrade path or a pause.
 
 ## Where this goes
 
@@ -225,7 +236,7 @@ throughout; the trade-offs are in `docs/LIMITATIONS.md`.
 
 `pnpm deploy:private-testnet` deploys `PrivateExam` and pins it in `src/private-deployment.json`.
 
-### Mainnet (prepared, not deployed)
+### Mainnet
 
 Everything defaults to testnet. Mainnet is a separate setup: its own Arc key (`MAINNET_PRIVATE_KEY`), Sui key for
 Morse (`MAINNET_MORSE_PRIVATE_KEY`, or Morse's own mainnet profile), contract pins, journal, wallets and committee keys

@@ -5,8 +5,9 @@ What this project does not do, stated plainly.
 ## By design
 
 - **A setter knows the answers to their own section.** They could enter from a second wallet. A panel of
-  setters limits one setter's knowledge to their own section, stakes are never paid to winners so cheating
-  can't profit. The verifier does not yet flag entrants funded by a panel member (that needs USDC transfer
+  setters limits one setter's knowledge to their own section, so a setter's second wallet only has an edge on
+  that part of the exam. If it does win, it shares the prize with any other top scorers, along with stakes forfeited
+  by entrants who didn't reveal and the bonds of setters who didn't open their key. The verifier does not yet flag entrants funded by a panel member (that needs USDC transfer
   history, which it doesn't read). A solo round keeps the full limit.
   Setters who collude defeat the panel.
 - **No proof of which model answered.** The model name in a transcript is self-declared. An entrant can use

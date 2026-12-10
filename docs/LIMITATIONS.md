@@ -18,7 +18,9 @@ What this project does not do, stated plainly.
 - **A sealed key can still be wrong.** The contract pays by the key as sealed. Reasons are sealed up front and
   published, and the verifier flags questions where most entrants agree against the key, but nothing overrides
   the key.
-- **Sybil entries.** One person can enter from many addresses. Each needs a stake.
+- **Sybil entries.** One person can enter from many addresses. Each needs a stake. A private round takes at
+  most 64 entrants, so someone willing to put up 64 stakes can fill it and keep everyone else out. Their stakes
+  are refunded or forfeited by the normal rules; nothing is lost, but the round is wasted.
 - **Up to 64 questions and 8 sections per round.**
 
 ## Not built yet

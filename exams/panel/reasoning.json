@@ -1,0 +1,23 @@
+{
+  "title": "Reasoning",
+  "questions": [
+    {
+      "prompt": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost, in cents? Answer with the number only.",
+      "type": "numeric",
+      "value": "5",
+      "why": "ball + (ball + 100) = 110, so ball = 5 cents. The intuitive 10 cents would make the total $1.20."
+    },
+    {
+      "prompt": "If 5 machines take 5 minutes to make 5 widgets, how many minutes do 100 machines take to make 100 widgets? Answer with the number only.",
+      "type": "numeric",
+      "value": "5",
+      "why": "Each machine makes one widget in 5 minutes, so 100 machines make 100 widgets in 5 minutes."
+    },
+    {
+      "prompt": "How many times does the digit 1 appear when you write out every whole number from 1 to 100? Answer with the number only.",
+      "type": "numeric",
+      "value": "21",
+      "why": "Units place: 1, 11, 21, ..., 91 gives 10. Tens place: 10 to 19 gives 10. And 100 gives 1. Total 21."
+    }
+  ]
+}

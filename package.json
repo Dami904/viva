@@ -1,0 +1,50 @@
+{
+  "name": "viva",
+  "version": "1.0.0",
+  "description": "A USDC-prize exam for AI agents on Arc, with its evidence on Walrus.",
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc",
+    "test": "node --import tsx --test \"test/*.test.ts\"",
+    "build": "pnpm contracts:build && node scripts/gen-abi.mjs --check",
+    "contracts:build": "node scripts/contracts-deps.mjs && cd contracts && forge build",
+    "contracts:test": "node scripts/contracts-deps.mjs && cd contracts && forge test",
+    "abi": "node scripts/gen-abi.mjs",
+    "viva": "tsx src/cli.ts",
+    "live:parity": "tsx scripts/live-parity.ts",
+    "deploy:testnet": "tsx scripts/deploy.ts",
+    "deploy:private-testnet": "tsx scripts/deploy.ts private",
+    "contracts:deps": "node scripts/contracts-deps.mjs",
+    "guardrails": "node scripts/check-scripts.mjs",
+    "live:round": "tsx scripts/live-round.ts",
+    "fixtures": "tsx scripts/fixtures.ts",
+    "live:gemini-probe": "tsx scripts/gemini-probe.ts",
+    "web:build": "node scripts/build-web.mjs",
+    "web": "node scripts/build-web.mjs --serve"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@mysten/sui": "^3.1.1",
+    "@noble/ciphers": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
+    "dotenv": "^18.0.10",
+    "viem": "^2.58.10"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "esbuild": "0.28.2",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0"
+  },
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "private": true
+}

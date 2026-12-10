@@ -1,0 +1,11 @@
+{
+  "prize": "1",
+  "stake": "0.1",
+  "bond": "0.2",
+  "seconds": { "assemble": 900, "commit": 120, "key": 180, "reveal": 300 },
+  "panel": [{ "wallet": "alice", "exam": "exams/demo/section-0.json", "fund": "0.3" }],
+  "entrants": [
+    { "wallet": "e1", "answers": "exams/demo/answers-good.json", "fund": "0.2" },
+    { "wallet": "e2", "answers": "exams/demo/answers-weak.json", "fund": "0.2" }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "title": "Arc and Walrus basics",
+  "questions": [
+    {
+      "prompt": "What is the chain ID of Arc testnet? Answer with the number only.",
+      "type": "numeric",
+      "value": "5042002",
+      "tolerance": "0",
+      "why": "Arc testnet's chain ID is 5042002, as returned by eth_chainId on https://rpc.testnet.arc.io.",
+      "source": "docs/API_NOTES.md"
+    },
+    {
+      "prompt": "Which token pays for gas on Arc? a) ETH  b) USDC  c) SUI  d) WAL. Answer with the letter.",
+      "type": "exact",
+      "choices": ["a", "b", "c", "d"],
+      "accept": ["b"],
+      "why": "Arc uses USDC as its gas token.",
+      "source": "docs.arc.io"
+    },
+    {
+      "prompt": "How many decimals does Arc's USDC ERC-20 interface use? Answer with the number only.",
+      "type": "numeric",
+      "value": "6",
+      "tolerance": "0",
+      "why": "The ERC-20 interface at 0x3600…0000 reports 6 decimals (the native balance uses 18).",
+      "source": "docs/API_NOTES.md"
+    }
+  ]
+}

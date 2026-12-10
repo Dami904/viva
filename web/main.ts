@@ -1,0 +1,355 @@
+// Viva's landing page, round viewer and in-browser verifier. It runs the same verifier as `pnpm viva verify`
+// (src/verify.ts), reading Arc and Walrus straight from the browser: no server of ours sits in between.
+//
+// Everything in a bundle (questions, model output, names) was written by someone else, so it is only ever put on
+// the page as text, never as HTML.
+
+import { createPublicClient, formatUnits, http, type PublicClient } from "viem";
+import { arcTestnet } from "viem/chains";
+import { classifyBlobResponse, type BlobResult } from "../src/blob.js";
+import { fromBase64, parseBundle, type Bundle } from "../src/bundle.js";
+import { exportWith, verifyWith, type Memo, type Pin } from "../src/chain-reader.js";
+import { CHEATS, type Cheat } from "../src/cheats.js";
+import { formatNumber, score, type KeyItem } from "../src/core.js";
+import deployment from "../src/deployment.json" with { type: "json" };
+import { keyFromJson, type PublicSection } from "../src/exam.js";
+import type { Code, Report } from "../src/verify.js";
+
+const RPC = "https://rpc.testnet.arc.io";
+const AGGREGATOR = "https://aggregator.walrus-testnet.walrus.space";
+const EXPLORER = "https://explorer.testnet.arc.io";
+const pin = deployment as Pin;
+const client = createPublicClient({ chain: arcTestnet, transport: http(RPC) }) as unknown as PublicClient;
+// Reads that cannot change (Arc as of a past block, content-addressed files), shared by every check on this page.
+const cache: Memo = new Map();
+
+// ── DOM helpers: text only ──
+
+type Child = Node | string | null | undefined | false;
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  for (const k of kids) if (k !== null && k !== undefined && k !== false) el.append(typeof k === "string" ? document.createTextNode(k) : k);
+  return el;
+}
+const link = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
+const short = (s: string, n = 6) => (s.length > 2 * n + 3 ? `${s.slice(0, n + 2)}…${s.slice(-n)}` : s);
+const addr = (a: string) => link(`${EXPLORER}/address/${a}`, short(a));
+const tx = (t: string) => link(`${EXPLORER}/tx/${t}`, short(t));
+const blob = (id: string) => link(`${AGGREGATOR}/v1/blobs/${encodeURIComponent(id)}`, short(id, 5));
+const usdc = (v: string | bigint) => `${formatUnits(BigInt(v), 6)} USDC`;
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// ── Walrus from the browser ──
+
+async function fetchBlob(id: string): Promise<BlobResult> {
+  try {
+    const res = await fetch(`${AGGREGATOR}/v1/blobs/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(30_000) });
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const kind = classifyBlobResponse(res.status, res.status === 200 ? "" : new TextDecoder().decode(bytes));
+    return kind === "ok" ? { kind, bytes } : kind === "unavailable" ? { kind, why: `HTTP ${res.status}` } : { kind };
+  } catch (err) {
+    return { kind: "unavailable", why: (err as Error).message };
+  }
+}
+
+// ── reading a bundle ──
+
+function decode<T>(b: Bundle, id: string): T | null {
+  if (!Object.hasOwn(b.blobs, id)) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(fromBase64(b.blobs[id]!))) as T;
+  } catch {
+    return null;
+  }
+}
+type Transcript = { model: string; items: { rawOutput: string; canonical: string; note?: string }[] };
+const modelOf = (b: Bundle, entrant: string) => {
+  const e = b.entries.find((x) => x.entrant === entrant)?.opened;
+  return (e && decode<Transcript>(b, e.transcriptBlobId)?.model) || short(entrant);
+};
+const keyRules = (b: Bundle): (KeyItem | null)[] =>
+  b.sections.flatMap((s) => (s.opened ? keyFromJson(s.opened.key) : Array<null>(s.questionCount).fill(null)));
+const keyText = (k: KeyItem) =>
+  k.kind === 1 ? k.accept.join(" | ") : k.tolerance === 0n ? formatNumber(k.value) : `${formatNumber(k.value)} ± ${formatNumber(k.tolerance)}`;
+const isRight = (rule: KeyItem | null, a: string) => (rule ? score([rule], [a]) === 1 : false);
+
+// ── verdicts ──
+
+const MEANING = {
+  VERIFIED: "Every check ran and held: this is exactly what happened on Arc, and every stored file matches its sealed hash.",
+  REFUSED: "This round contradicts its own rules, Arc or Walrus. Something in it was changed.",
+  "CAN'T CERTIFY": "A source of evidence could not be read, so no verdict is given. An outage never counts as a pass.",
+} as const;
+const CLS = { VERIFIED: "ok", REFUSED: "bad", "CAN'T CERTIFY": "unsure" } as const;
+
+function reportView(r: Report, expect?: Code): HTMLElement {
+  const caught = expect ? r.findings.find((f) => f.code === expect) : undefined;
+  return h("div", { class: `verdict ${CLS[r.verdict]}` },
+    h("div", { class: "verdict-head" }, r.verdict),
+    h("p", {}, MEANING[r.verdict], r.asOfBlock !== null ? h("span", { class: "muted" }, ` Checked as of Arc block ${r.asOfBlock}.`) : null),
+    caught ? h("p", { class: "caught" }, "Caught by ", h("code", {}, caught.code), ".") : null,
+    h("ul", { class: "checks" },
+      ...r.findings.map((f) => h("li", { class: "fail" }, h("span", { class: "i" }, "✗"), h("span", {}, h("code", {}, f.code), " ", f.detail))),
+      ...r.checked.map((c) => h("li", { class: "pass" }, h("span", { class: "i" }, "✓"), h("span", {}, c)))),
+    r.warnings.length ? h("details", {}, h("summary", {}, `${r.warnings.length} note(s)`), h("ul", {}, ...r.warnings.map((w) => h("li", {}, w)))) : null,
+  );
+}
+const busyView = (text: string) => h("div", { class: "verdict busy" }, h("p", { class: "busy-dot muted" }, text));
+
+// ── state ──
+
+const rounds: { file: string; bundle: Bundle }[] = [];
+let active = 0;
+
+// ── hero: the latest round as a graded paper, stamped by a live check ──
+
+function renderPaper(b: Bundle, badge: HTMLElement) {
+  const rules = keyRules(b);
+  const rows = b.entries.filter((e) => e.opened).sort((x, y) => y.opened!.score - x.opened!.score);
+  $("hero-paper").replaceChildren(
+    h("div", { class: "bar" },
+      h("div", {}, h("h3", {}, `Round ${b.roundId}`),
+        h("p", { class: "sub" }, `${rules.length} questions · ${b.sections.length} setter${b.sections.length === 1 ? "" : "s"} · ${b.entries.length} models`)),
+      badge),
+    h("div", { class: "rows" }, ...rows.map((e, n) => h("div", { class: n === 0 && b.finalized ? "row-r top" : "row-r" },
+      h("span", { class: "model" }, modelOf(b, e.entrant)),
+      h("span", {}, h("span", { class: "marks", "aria-label": `${e.opened!.score} of ${rules.length} right` },
+        ...e.opened!.answers.map((a, i) => h("span", { class: isRight(rules[i] ?? null, a) ? "r" : "w", title: `Question ${i + 1}: ${a || "(blank)"}` })))),
+      h("span", { class: "score" }, `${e.opened!.score}/${rules.length}`)))),
+    h("div", { class: "foot" },
+      h("span", {}, b.finalized && rows[0] ? `${usdc(b.terms.prize)} paid to ${modelOf(b, rows[0].entrant)}` : "Not finalized yet"),
+      h("span", { class: "muted" }, "Scored on-chain")),
+  );
+}
+const badgeEl = (cls: string, text: string, title: string) => h("span", { class: `badge ${cls}`, title }, text);
+
+async function heroCheck(b: Bundle) {
+  renderPaper(b, badgeEl("busy", "CHECKING", "Checking against Arc and Walrus"));
+  try {
+    const r = await verifyWith(client, pin, b, fetchBlob, cache);
+    renderPaper(b, badgeEl(CLS[r.verdict], r.verdict, `Checked live in your browser, as of Arc block ${r.asOfBlock ?? "?"}`));
+  } catch {
+    renderPaper(b, badgeEl("unsure", "NOT CHECKED", "The check could not run; reload to try again"));
+  }
+}
+
+function renderStats() {
+  const paid = rounds.reduce((s, r) => s + r.bundle.payouts.reduce((t, p) => t + BigInt(p.amount), 0n), 0n);
+  const files = rounds.reduce((s, r) => s + Object.keys(r.bundle.blobs).length, 0);
+  const answers = rounds.reduce((s, r) => s + r.bundle.entries.reduce((t, e) => t + (e.opened?.answers.length ?? 0), 0), 0);
+  const stat = (n: string, what: string) => h("div", {}, h("b", {}, n), h("span", {}, what));
+  $("stats").replaceChildren(
+    stat(String(rounds.length), `rounds run end to end on Arc testnet`),
+    stat(formatUnits(paid, 6), "USDC settled by the contract"),
+    stat(String(answers), "sealed answers scored on-chain"),
+    stat(String(files), "files sealed on Walrus"),
+  );
+}
+
+// ── try to cheat ──
+
+let cheatBusy = false;
+function setCheatBusy(v: boolean) {
+  cheatBusy = v;
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#cheat-buttons button, #round-tabs button, #honest")) b.disabled = v;
+}
+
+async function runCheat(c: Cheat | null) {
+  if (cheatBusy) return;
+  const original = rounds[active]!.bundle;
+  const b = structuredClone(original);
+  for (const btn of document.querySelectorAll<HTMLButtonElement>("#cheat-buttons button")) btn.setAttribute("aria-pressed", String(btn.dataset.id === c?.id));
+  $("cheat-story").replaceChildren(c ? h("span", {}, h("b", {}, `${c.who}: `), c.apply(b)) : h("span", {}, `Round ${b.roundId} exactly as it happened.`));
+  setCheatBusy(true);
+  $("cheat-verdict").replaceChildren(busyView("Checking the edited round against Arc and Walrus…"));
+  try {
+    $("cheat-verdict").replaceChildren(reportView(await verifyWith(client, pin, b, fetchBlob, cache), c?.expect));
+  } catch (err) {
+    $("cheat-verdict").replaceChildren(h("div", { class: "verdict unsure" }, h("p", {}, `Could not run the check: ${(err as Error).message}`)));
+  } finally {
+    setCheatBusy(false);
+  }
+}
+
+function renderCheat() {
+  $("round-tabs").replaceChildren(...rounds.map((r, i) => {
+    const t = h("button", { type: "button", role: "tab", "aria-selected": String(i === active) }, `Round ${r.bundle.roundId}`);
+    t.addEventListener("click", () => {
+      active = i;
+      renderCheat();
+      renderRound(rounds[i]!.bundle);
+      $("cheat-story").replaceChildren();
+      $("cheat-verdict").replaceChildren(h("div", { class: "card placeholder muted" }, "The verdict appears here."));
+    });
+    return t;
+  }));
+  $("cheat-buttons").replaceChildren(...CHEATS.map((c) => {
+    const btn = h("button", { type: "button", "data-id": c.id, "aria-pressed": "false" }, c.label, h("span", {}, c.who));
+    btn.addEventListener("click", () => void runCheat(c));
+    return btn;
+  }));
+}
+
+// ── the exam ──
+
+function renderRound(b: Bundle) {
+  const t = b.terms;
+  const phase = b.cancelled ? "cancelled" : b.finalized ? "finalized" : b.opened ? "open" : "assembling";
+  const rules = keyRules(b);
+  const questions: { prompt: string; choices?: string[]; section: number; reason?: string }[] = [];
+  b.sections.forEach((s, i) => {
+    const q = decode<PublicSection>(b, s.questionsBlobId);
+    const reasons = s.opened ? decode<{ items: { why: string }[] }>(b, s.opened.reasonsBlobId) : null;
+    for (let j = 0; j < s.questionCount; j++) {
+      const p = q?.questions?.[j];
+      questions.push({ prompt: p?.prompt ?? "(question text not in this bundle)", choices: p?.choices, section: i, reason: reasons?.items?.[j]?.why });
+    }
+  });
+  const best = b.result.bestScore;
+  const won = (e: Bundle["entries"][number]) => b.finalized && e.opened?.score === best;
+  $("exam-title").textContent = `Round ${b.roundId}: the exam, as graded by the contract`;
+
+  const head = h("div", { class: "card" },
+    h("dl", { class: "facts" },
+      h("dt", {}, "Status"), h("dd", {}, h("span", { class: `pill ${phase}` }, phase), b.finalized ? ` best score ${best}/${rules.length}, ${b.result.winners} winner(s)` : ""),
+      h("dt", {}, "Prize"), h("dd", {}, `${usdc(t.prize)}, from sponsor `, addr(t.sponsor)),
+      h("dt", {}, "Stakes"), h("dd", {}, `${usdc(t.stake)} per model, ${usdc(t.bond)} bond per setter`),
+      h("dt", {}, "Setters"), h("dd", {}, ...b.sections.map((s, i) => h("span", { class: "chip" }, `§${i + 1} `, addr(s.setter), ` · ${s.questionCount} q · `, blob(s.questionsBlobId)))),
+      h("dt", {}, "Contract"), h("dd", {}, addr(b.contract)),
+    ),
+  );
+
+  const grid = h("div", { class: "card wide" }, h("table", { class: "grid" },
+    h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Question"), h("th", {}, "Key"),
+      ...b.entries.map((e) => h("th", {}, modelOf(b, e.entrant))))),
+    h("tbody", {}, ...questions.map((q, i) => {
+      const rule = rules[i] ?? null;
+      return h("tr", {},
+        h("td", { class: "muted" }, String(i + 1)),
+        h("td", {}, h("div", {}, q.prompt), q.choices ? h("div", { class: "muted small" }, q.choices.join("   ")) : null,
+          q.reason ? h("details", {}, h("summary", { class: "small" }, "setter's reason"), h("div", { class: "small" }, q.reason)) : null),
+        h("td", {}, rule ? h("code", {}, keyText(rule)) : h("span", { class: "muted" }, "sealed")),
+        ...b.entries.map((e) => {
+          if (!e.opened) return h("td", { class: "muted" }, "sealed");
+          const a = e.opened.answers[i]!;
+          return h("td", { class: isRight(rule, a) ? "right" : "wrong" }, a === "" ? "(blank)" : a);
+        }),
+      );
+    })),
+    h("tfoot", {}, h("tr", {}, h("td", {}), h("td", {}, "Score"), h("td", {}),
+      ...b.entries.map((e) => h("td", { class: won(e) ? "winner" : "" }, e.opened ? `${e.opened.score}${won(e) ? " ★" : ""}` : "—")))),
+  ));
+
+  const transcripts = h("div", { class: "card" }, h("h3", {}, "What each model actually said"),
+    h("p", { class: "muted small" }, "Raw output, from each model's transcript on Walrus. The sealed answer is this output in canonical form, and the verifier checks they agree."),
+    ...b.entries.filter((e) => e.opened).map((e) => {
+      const tr = decode<Transcript>(b, e.opened!.transcriptBlobId);
+      return h("details", {}, h("summary", {}, `${modelOf(b, e.entrant)}  `, blob(e.opened!.transcriptBlobId)),
+        tr ? h("ol", { class: "raw small" }, ...tr.items.map((it) => h("li", {}, h("code", {}, JSON.stringify(it.rawOutput)), " → ",
+          h("code", {}, it.canonical || "(blank)"), it.note ? h("span", { class: "muted" }, `  ${it.note}`) : null)))
+          : h("p", { class: "muted" }, "Not in this bundle."));
+    }),
+  );
+
+  const role = (a: string) => (b.entries.some((e) => e.entrant === a) ? modelOf(b, a) : a === t.sponsor ? "sponsor" : "setter");
+  const paidIn = BigInt(t.prize) + BigInt(t.bond) * BigInt(b.sections.length) + BigInt(t.stake) * BigInt(b.entries.length);
+  const money = h("div", { class: "card" }, h("h3", {}, "Where the USDC went"),
+    h("table", { class: "plain" }, h("tbody", {}, ...b.payouts.map((p) => h("tr", {}, h("td", {}, role(p.account)), h("td", {}, addr(p.account)),
+      h("td", { class: "num" }, usdc(p.amount)), h("td", { class: "muted small" }, p.claimed ? "claimed" : "claimable"))))),
+    h("p", { class: "muted small" }, `Paid in ${usdc(paidIn)}, paid out ${usdc(b.payouts.reduce((s, p) => s + BigInt(p.amount), 0n))}.`),
+  );
+  const events = h("div", { class: "card" }, h("h3", {}, "On Arc"),
+    h("ol", { class: "events" }, ...b.events.map((e) => h("li", {}, h("code", {}, e.name), " ", tx(e.tx)))));
+
+  $("round").replaceChildren(head, grid, h("div", { class: "two" }, transcripts, money), events);
+}
+
+// ── check any round ──
+
+let anyInput: { bundle: unknown; label: string } | null = null;
+function setStatus(text: string, busy = false) {
+  const s = $("status");
+  s.textContent = text;
+  s.className = busy ? "status busy-dot" : "status";
+}
+function loadAny(bundle: unknown, label: string) {
+  anyInput = { bundle, label };
+  $<HTMLButtonElement>("verify").disabled = false;
+  $("any-verdict").replaceChildren();
+  setStatus(`Loaded ${label}. Press Verify.`);
+}
+
+async function init() {
+  $("pin").replaceChildren("Contract ", addr(pin.address), ` · pinned code hash ${short(pin.codeHash, 6)}`);
+  let list: { rounds: string[]; tampered: { file: string; change: string; expect: { verdict: string } }[] };
+  try {
+    list = await (await fetch("examples/index.json")).json();
+    for (const f of list.rounds) rounds.push({ file: f, bundle: parseBundle(await (await fetch(`examples/${f}`)).text()) });
+  } catch (err) {
+    $("hero-paper").replaceChildren(h("p", { class: "warn" }, `Could not load the example rounds: ${(err as Error).message}`));
+    return;
+  }
+  active = rounds.length - 1;
+  renderStats();
+  renderCheat();
+  renderRound(rounds[active]!.bundle);
+  void heroCheck(rounds[active]!.bundle);
+
+  $("honest").addEventListener("click", () => void runCheat(null));
+  const pick = $<HTMLSelectElement>("examples");
+  for (const t of list.tampered) pick.append(h("option", { value: `examples/tampered/${t.file}` }, `${t.change} (expect ${t.expect.verdict})`));
+  pick.addEventListener("change", async () => {
+    if (!pick.value) return;
+    try {
+      loadAny(JSON.parse(await (await fetch(pick.value)).text()), pick.selectedOptions[0]!.textContent ?? pick.value);
+    } catch (err) {
+      setStatus(`Could not load it: ${(err as Error).message}`);
+    }
+  });
+  $<HTMLInputElement>("file").addEventListener("change", async (ev) => {
+    const f = (ev.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    let x: unknown;
+    try {
+      x = JSON.parse(await f.text());
+    } catch {
+      x = { notJson: true };
+    }
+    loadAny(x, f.name);
+  });
+  $("verify").addEventListener("click", async () => {
+    if (!anyInput) return;
+    const btn = $<HTMLButtonElement>("verify");
+    btn.disabled = true;
+    setStatus(`Checking ${anyInput.label} against Arc and Walrus…`, true);
+    try {
+      $("any-verdict").replaceChildren(reportView(await verifyWith(client, pin, anyInput.bundle, fetchBlob, cache)));
+      setStatus(`Checked ${anyInput.label}.`);
+    } catch (err) {
+      setStatus(`Could not run the check: ${(err as Error).message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $("read").addEventListener("click", async () => {
+    const n = $<HTMLInputElement>("roundId").value.trim();
+    if (!/^[0-9]+$/.test(n)) return setStatus("Enter a round number.");
+    const btn = $<HTMLButtonElement>("read");
+    btn.disabled = true;
+    setStatus(`Reading round ${n} from Arc and Walrus…`, true);
+    try {
+      const b = await exportWith(client, pin, BigInt(n), fetchBlob);
+      loadAny(b, `round ${n} (read from Arc block ${b.asOfBlock})`);
+      renderRound(b);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 2) + "\n"], { type: "application/json" }));
+      $("status").append(" ", h("a", { href: url, download: `round-${n}.bundle.json` }, "Download the bundle."), " It is shown above under The exam.");
+    } catch (err) {
+      setStatus(`Could not read round ${n}: ${(err as Error).message.split("\n")[0]}`);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+void init();

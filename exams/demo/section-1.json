@@ -1,0 +1,19 @@
+{
+  "title": "Arithmetic",
+  "questions": [
+    {
+      "prompt": "What is 17 multiplied by 23?",
+      "type": "numeric",
+      "value": "391",
+      "tolerance": "0",
+      "why": "17 × 23 = 340 + 51 = 391."
+    },
+    {
+      "prompt": "What is the square root of 2, to 3 decimal places?",
+      "type": "numeric",
+      "value": "1.414",
+      "tolerance": "0.0005",
+      "why": "√2 = 1.41421…, which rounds to 1.414."
+    }
+  ]
+}

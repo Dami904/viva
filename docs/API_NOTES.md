@@ -1,0 +1,143 @@
+# API notes
+
+What each outside service was actually seen to do. "Measured" means a command was run here and its result
+read. "From docs" means it comes from the service's documentation and hasn't been tested here.
+
+## Arc testnet RPC (`https://rpc.testnet.arc.io`, chain ID 5042002)
+
+| Fact | Source |
+|---|---|
+| USDC's ERC-20 interface is at `0x3600000000000000000000000000000000000000` with 6 decimals. `balanceOf`, `transfer`, `approve` and `transferFrom` behave as standard ERC-20. | Measured (8 Dec 2026) |
+| Gas is paid in USDC. A 0.01 USDC self-transfer left 19.998932 of 20 USDC, so the fee was about 0.001 USDC. | Measured |
+| Deploying `SealedExam` used 2,832,808 gas. The receipt arrived about 5 seconds after sending. | Measured |
+| `eth_sendRawTransaction` returning a hash means "accepted", not "mined". The outcome is known only from the receipt. | Measured |
+| Bytecode compiled for the `paris` EVM target deploys and runs. Newer targets are untested here. | Measured |
+| Transactions with `maxFeePerGas` under 20 gwei are dropped silently, with no error and no receipt. | From docs. The client never goes below 20 gwei. |
+| A USDC transfer to or from a blocklisted address reverts. | From docs. The contract uses pull payments so one blocked party can't freeze the rest. |
+| viem ships the chain as `arcTestnet`. | Measured |
+| Blocks are about 0.5 s apart. | Measured (9 Dec 2026, over 1,000 blocks) |
+| `eth_getLogs` over 10,000 blocks succeeded; over 10,001 blocks it failed with "RPC Request failed". The exporter asks for 5,000 at a time. | Measured (9 Dec 2026) |
+| `eth_call` at a past block works (tested about 100,000 blocks back), so a bundle can be re-read exactly as of the block it was taken at. How far back the node keeps state is not known. | Measured (9 Dec 2026) |
+
+**What a timeout means.** After a transaction is signed and sent, no receipt within the timeout means UNKNOWN.
+It may still be mined. The client records the hash before sending (`src/journal.ts`), never re-sends, and
+`pnpm viva reconcile` settles it later. It reads the sender's nonce first and the receipt second. A receipt
+decides. No receipt, with the nonce already used, is FAILED only when the record is over three minutes old and a
+second receipt lookup is still empty; otherwise it stays UNKNOWN.
+
+**Retries.** viem's HTTP transport retries a failed request three times by default. Reads use that. The call
+that submits a signed transaction uses a separate client with `retryCount: 0`, so it is sent once.
+
+**One open transaction per wallet.** `createRecord` refuses a new transaction from a wallet that has one in
+PENDING, SENT or UNKNOWN. That is what stops a second transfer, approval or deployment after a timeout.
+
+**Idempotency.** A signed transaction is idempotent by its nonce: sending the same bytes twice can't execute
+twice. A *new* transaction for the same action is not idempotent at the transport level. The contract makes the
+important ones idempotent on meaning: a second `commit`, `sealSection`, `revealKey`, `reveal`, `finalize` or
+`claim` for the same party reverts.
+
+**Not yet measured:** rate limits, behaviour during an RPC outage, and how far a node's receipt index can lag
+its nonce. The three-minute wait and second lookup in `reconcile` are a margin against that lag, not a proof.
+
+## Sui testnet (for Morse and Walrus)
+
+| Fact | Source |
+|---|---|
+| The public JSON-RPC endpoint answers `suix_getAllBalances` with "Method not found. JSON-RPC on public fullnodes has been deprecated". The gRPC client (`SuiGrpcClient`, `https://fullnode.testnet.sui.io:443`) and GraphQL (`https://graphql.testnet.sui.io/graphql`) work. | Measured (9 Dec 2026) |
+| The Walrus testnet exchange object `0xf4d164ea…9073` swapped 0.1 SUI for 0.1 WAL through `wal_exchange::exchange_all_for_wal`. | Measured |
+
+## Mainnet (for later; nothing runs there yet)
+
+Testnet comes first. These are recorded so the move is configuration, not research.
+
+| Fact | Source |
+|---|---|
+| Arc mainnet is live (docs: "Sep 16, Arc mainnet is live"). Chain ID **5042** (testnet is 5042002). RPC `https://rpc.mainnet.arc.io`, WebSocket `wss://rpc.mainnet.arc.io`, explorer `https://explorer.arc.io`. Gas is USDC. | docs.arc.io/arc/references/connect-to-arc (9 Dec 2026; docs.arc.network redirects there) |
+| USDC's ERC-20 interface is at `0x3600000000000000000000000000000000000000` on mainnet too, 6 decimals; the native gas balance is the same USDC at 18 decimals. | docs.arc.io/arc/references/contract-addresses |
+| A different chain also calls itself "ARC Mainnet" on ChainList (ID 1243). Always check the chain ID, never the name. | Third-party guide (Dwellir) |
+| Walrus mainnet's public aggregator `https://aggregator.walrus-mainnet.walrus.space` answers an unknown blob ID with the same 404 `BLOB_NOT_FOUND` JSON as testnet. | Measured (9 Dec 2026) |
+| Morse has no free Seal key servers on mainnet ("every mainnet Seal operator is commercial"); encrypted uploads there need a paid operator's servers and API key. Public (unencrypted) uploads don't. | morse-sdk `seal/default-adapter.js` |
+| Morse has been on Walrus mainnet since 9 Sep 2026, with its own Move package (`0x4fc7af5d…cae2`, never upgraded) and registry. Nothing carries over from testnet: publications and collections must be made again there. | docs.morsecms.xyz/mainnet.html (updated 18 Oct 2026) |
+| Morse picks the network from `--network`, then `MORSE_NETWORK`, then the active profile, and falls back to testnet; switching is `morse config add mainnet --network mainnet` then `morse config use mainnet` (docs). **So a profile switch alone would send Viva's uploads to mainnet.** Viva therefore passes `--network testnet` on every upload (`morseAddArgs`). If Morse's JSON still reports another network, the upload is refused, not indexed, and a `wrong-network-*.json` record that later good uploads don't erase keeps the spend findable; a reply with no `network` field is accepted with a warning. Measured 10 Dec 2026: Morse 0.14.0 accepts the global flag on `morse --json --network testnet status`, and a live `entry add` through Viva's upload path with the flag stored blob `ALmppW86…rk4`, read it back, and reported `network` testnet. | docs.morsecms.xyz/mainnet.html (order, commands); measured (flag) |
+| Mainnet storage costs real WAL and gas real SUI, with no faucet. Epochs there are much longer than testnet's (about a day), so the same `--epochs` buys a very different lifetime: `VIVA_EPOCHS` must be chosen again for mainnet. | docs.morsecms.xyz/mainnet.html |
+| Direct mainnet uploads fan out to about 95 storage nodes and can fail with `NotEnoughBlobConfirmationsError` or "Unable to connect" even when nodes are healthy. `--upload-relay auto` (placed before the subcommand) avoids that for a tip, capped by `--max-tip` (default 0.01 SUI). The relay sees the bytes; Viva's private-round files are already encrypted, public-round files are public anyway. | docs.morsecms.xyz/mainnet.html |
+| Seal on mainnet needs a commercial credential (`MORSE_SEAL_API_KEY` or `MORSE_SEAL_KEY_SERVERS`), and Morse says encryption is not yet verified end to end there. Viva does not use Seal, so this does not block it. | docs.morsecms.xyz/mainnet.html |
+
+**Before any mainnet use:** `src/tx.ts` refuses every chain but 5042002 and `src/chain.ts` is wired to Arc testnet,
+on purpose. Moving needs a reviewed network switch, real USDC, WAL bought on mainnet, and a deployment run by a person
+(CLAUDE.md: no mainnet deployment from an agent session).
+
+## Morse CLI 0.14.0 (`@arcadiasystems/morse-cli`)
+
+| Fact | Source |
+|---|---|
+| `morse entry add` uploading directly to storage nodes failed with "Too many failures while writing blob … (walrus.startBlobUpload)". The same command with `--upload-relay auto` succeeded. The relay is saved on the `testnet` profile. | Measured |
+| **Same bytes give the same blob ID.** One 64-byte file uploaded twice under two entry names (`probe-a`, `probe-b`) returned blob ID `KVRw_2BW…q4vgc` both times, with different `blobObjectId` and `entryId`. So anyone holding a copy can re-upload content and the ID recorded on Arc resolves again. Not tested: a re-upload after the original has expired, or with a different epoch count. | Measured (8 Dec 2026) |
+| `morse --json entry add <name> -f <file> --content-type … --epochs 5` prints `{ network, digest, gasUsedMist, entryId, revisionId, blobObjectId, blobId, viewUrl }` and exits 0. It returns after the Sui transaction, so a 0 exit means stored and registered. Each small upload cost 3,569,430 MIST of gas. | Measured |
+| After a failed upload, `morse entry read 0` exits with "No entry at posts:0": a failed upload registers nothing. | Measured |
+| `--epochs 10` is accepted on testnet. | Measured |
+| `morse --json status`, `publication list` and `entry list` return JSON; an entry lists its revisions with `blobRef.blobObjectId`, not the blob ID. | Measured |
+| `MORSE_PRIVATE_KEY` and `MORSE_NETWORK` in the environment are enough; no `morse account import` is needed. | Measured |
+| Public content is served at `https://aggregator.walrus-testnet.walrus.space/v1/blobs/<blobId>`. A stored blob returns 200 with the exact bytes uploaded (compared byte for byte), about 2 s uncached, with `Cache-Control: public, max-age=86400` and no `Content-Type` header. | Measured |
+| A well-formed blob ID that was never stored returns **404** with JSON `error.details[0].reason = "BLOB_NOT_FOUND"`. An ID that doesn't parse returns **400** with a plain-text message. Any other status, or no response, is an outage and must not be read as "missing". | Measured |
+| Encryption offers only publisher-cap and recipient-list policies. There is no time-lock. | From docs |
+| Uploads are deletable by the publication owner. Testnet storage defaults to 3 epochs and the testnet is wiped periodically. | From docs |
+
+### Encrypted files (`morse file upload --encrypt`), probed 9 Dec 2026
+
+One 58-byte text file, `--epochs 1`, file `0x0bf9db43…35f2`, blob `eFVafEYb…UsEs`.
+
+| Fact | Source |
+|---|---|
+| Encryption is Mysten's Seal (`@mysten/seal` 1.5.4, pinned by morse-cli 0.14.0): Boneh-Franklin identity-based encryption on BLS12-381 pairings, with AES-256-GCM for the data. **Not post-quantum**; Seal's docs say post-quantum primitives are only planned. | Package + Seal design docs |
+| `morse --json file upload <path> --encrypt --epochs 1 --name … --content-type …` exits 0 in about 21 s and prints `{ network, fileId, blobId, blobObjectId, digest, gasUsedMist, sealIdPrefix, sealNonce, share }`. Gas: 5,826,296 MIST. | Measured |
+| The blob is public: the aggregator served it (HTTP 200) as 423 bytes of ciphertext for 58 bytes of plaintext, and the plaintext marker was not in it. Anyone can keep a copy, so its secrecy lasts only as long as the pairing math holds. | Measured |
+| Decrypting needs the `share` string (file ID, Seal prefix and nonce) **and** a wallet on the recipient list. `file download <fileId>` without it exits 2: "This file is encrypted. Pass --share…". | Measured |
+| The owner, with `--share`, got the exact 58 bytes back in about 33 s (Walrus read + session key + two key servers). | Measured |
+| A non-recipient wallet (a throwaway, unfunded key) holding the same `share` string was refused: exit 4, "Your wallet does not have permission to decrypt this content", after about 44 s. No gas is needed to try. | Measured |
+| Recipients come from the file record (`members`); the sender is always one. `morse file recipient add/remove <file> <address>` changed the list at once (one Sui transaction each, about 4.5 s), by the owner alone. **Access is the owner's decision at any time, not a fixed rule.** | Measured |
+| Testnet default key servers: two independent servers (objects `0x73d05d62…db75` and `0xf5d14a81…23c8`), threshold `min(2, servers)` = **2 of 2**. Either server going down blocks decryption; both colluding can decrypt anything. Mainnet has no free default. | morse-sdk `seal/default-adapter.js` |
+| The access rule lives in Morse's Move package, which has been upgraded (v1 to v3, `seal_approve_with_prefix` added). Per Seal's docs the owner of an upgradeable package can change the rule. | morse-sdk comments + Seal docs |
+
+**For Viva.** Morse's encryption is a fine outer layer for handing files to named Sui addresses, but on its own it
+is not post-quantum, and access is controlled by the file owner and Morse's package. Anything that must stay
+secret after the round needs our own post-quantum layer inside it (ML-KEM + AES-256-GCM).
+Entrants would also need a Sui address as well as an Arc one.
+
+| Cost on 9 Dec 2026 at `--epochs 10`: four uploads of 0.4 to 1.2 KB used about 0.031 SUI and 0.016 WAL, so roughly 0.008 SUI and 0.004 WAL each. | Measured |
+| **A blob ID from `entry add` is not proof of storage.** In private round 1 (9 Dec 2026) Morse returned blob `ehq6TYln…238` for a 9 KB opening, with WAL to spare. The aggregator answered 404 `BLOB_NOT_FOUND` through 24 s of read-back retries and still 404 minutes later. Rerunning the step (a fresh upload) gave a readable blob at once. The client's read-back check refused the bad ID, so nothing unreadable reached Arc. | Measured |
+| Private round 1 used about 0.024 WAL for six uploads of 6 to 9 KB (encrypted envelopes), close to the small-file rate. | Measured |
+| An upload, including reading the blob back from the aggregator, took about 10 to 20 seconds. | Measured |
+| The Sui testnet faucet API (`faucet.testnet.sui.io/v2/gas`) refuses scripted requests ("CI compatibility is disabled"). Testnet SUI has to be requested in a browser. | Measured |
+
+**What a timeout means.** Unknown. An upload has two steps (store the blob on Walrus, register the entry on Sui),
+and either can succeed without the other being reported. Before re-uploading, look the entry up by its name.
+
+**Not yet measured:** upload size limits, the maximum `--epochs`, what an expired blob returns (assumed 404, unproven),
+and whether a re-upload after expiry returns the original blob ID.
+
+## Gemini API
+
+Used only to answer exam questions. It moves no money and changes no chain state: a failed or repeated request
+costs quota, not funds. Read from the official docs on 9 Dec 2026 (ai.google.dev now redirects to
+aistudio.google.com); the "Measured" rows come from `pnpm live:gemini-probe`.
+
+| Fact | Source |
+|---|---|
+| `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`, key in the `x-goog-api-key` header. | Docs |
+| A response has either all requested candidates or none. None means the prompt was blocked: `promptFeedback.blockReason` says why. | Docs |
+| **Overload is per model and can last many minutes.** On 10 Dec 2026, gemini-4-hydrogen and gemini-3.1-flash-lite returned 503 `UNAVAILABLE` ("experiencing high demand") on every try for over 10 minutes, while gemini-3.5-flash-lite on the same key answered in under 1 s. A live round's commit window should leave room for this, and an entry fails unsaved (safe to retry) rather than recording blanks. | Measured |
+| Answer text is in `candidates[0].content.parts[].text`. Parts with `thought: true` are the model's thinking, not its answer, and are skipped. Gemini 3.x thinks by default. | Docs |
+| `finishReason` STOP is a complete answer. SAFETY, PROHIBITED_CONTENT, RECITATION, BLOCKLIST and SPII (as a finish or block reason) mean the model declined: asked once more, then recorded as a blank with the reason in the transcript. Anything else (MAX_TOKENS, OTHER, a missing reason, no candidates, empty text) may be transient: retried, and if it never clears the entry fails unsaved, because a saved blank can never be redone. | Docs |
+| Retry only 429, 408 and 5xx, with backoff (1, 2, 4, 8 s plus jitter). Never retry 400, 402, 403 or 404. | Docs |
+| There is no idempotency key. A retried request is a new request and may be counted again. | Docs (absence) |
+| `temperature` is ignored on Gemini 3.6 Flash and newer, and no page promises repeatable output. Answers are not reproducible; the transcript on Walrus is the record of what the model said. | Docs |
+| Rate limits are per project, shown in AI Studio, and lower for preview models. Requests per day reset at midnight Pacific. | Docs |
+| This key lists 68 models; 50 support generateContent. IDs use hyphens: `gemini_3.1_flash_lite` is a 404 NOT_FOUND, `gemini-3.1-flash-lite` works. `gemini-2.5-flash-lite` is a 404 "no longer available to new users". | Measured (9 Dec 2026) |
+| "17 × 23", asked twice per model, gave "391" both times with finish STOP and a single text part (no thought parts returned) from gemini-3.1-flash-lite, gemini-3.5-flash-lite, gemini-3.8-flash and gemini-4-hydrogen. | Measured (9 Dec 2026) |
+| Latency varies widely: gemini-3.5-flash-lite 0.4–0.8 s, gemini-4-hydrogen about 4.5 s, gemini-3.1-flash-lite 2.9 s and once 104 s, gemini-3.8-flash 48 s and 111 s. The solver waits up to 180 s per request. | Measured (9 Dec 2026) |
+| Current IDs include `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite` (stable) and `gemini-4-hydrogen`; `gemini-2.5-flash` and `gemini-2.5-pro` are deprecated and re-routed to other models. Which IDs this key can call is measured by the probe. | Docs |
+
+**What a timeout means.** Nothing on-chain depends on it. The solver retries transient failures a few times,
+then gives up on the whole entry: nothing is saved and nothing is committed, so running `enter` again starts
+fresh. Once answers are saved, `enter` never calls the model again for that entry.

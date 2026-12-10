@@ -1,0 +1,27 @@
+{
+  "title": "Arc and Walrus",
+  "questions": [
+    {
+      "prompt": "What is the chain ID of Arc testnet? Answer with the number only.",
+      "type": "numeric",
+      "value": "5042002",
+      "why": "Arc testnet's chain ID is 5042002 (viem's arcTestnet chain, and the chain this round runs on).",
+      "source": "https://docs.arc.network"
+    },
+    {
+      "prompt": "Which token pays for gas on Arc? Answer with the letter.",
+      "type": "exact",
+      "choices": ["a) ETH", "b) USDC", "c) SUI", "d) WAL"],
+      "accept": ["b", "usdc", "b-usdc"],
+      "why": "Arc uses USDC as its native gas token.",
+      "source": "https://docs.arc.network"
+    },
+    {
+      "prompt": "On which blockchain does Walrus keep its storage metadata and payments? Answer with one word.",
+      "type": "exact",
+      "accept": ["sui"],
+      "why": "Walrus is a storage network coordinated by smart contracts on Sui; storage is paid in WAL on Sui.",
+      "source": "https://docs.wal.app"
+    }
+  ]
+}

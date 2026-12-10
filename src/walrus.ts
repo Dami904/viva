@@ -1,0 +1,50 @@
+// Walrus storage wired to the real network and the Morse CLI. The rules live in src/storage.ts.
+
+import "dotenv/config";
+import { exec, execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { sealedHome } from "./journal.js";
+import { makeStorage, morseAddArgs } from "./storage.js";
+
+const run = promisify(execFile);
+const EPOCHS = process.env.VIVA_EPOCHS || "10";
+const UPLOAD_TIMEOUT_MS = 240_000;
+const READ_TIMEOUT_MS = 30_000;
+
+/** Walrus testnet only, to match Arc testnet. Passed to Morse on every upload, whatever profile is active. */
+export const WALRUS_NETWORK = "testnet";
+export const AGGREGATOR = process.env.WALRUS_AGGREGATOR || "https://aggregator.walrus-testnet.walrus.space";
+
+let morsePath: string | undefined;
+async function morseCli(): Promise<string> {
+  if (morsePath) return morsePath;
+  if (process.env.MORSE_CLI) return (morsePath = process.env.MORSE_CLI);
+  // One fixed command string with no user input in it, so running it through the shell is safe.
+  const { stdout } = await promisify(exec)("npm root -g");
+  const p = path.join(stdout.trim(), "@arcadiasystems", "morse-cli", "dist", "index.js");
+  if (!fs.existsSync(p)) throw new Error(`Morse CLI not found at ${p}. Install it with: npm i -g @arcadiasystems/morse-cli`);
+  return (morsePath = p);
+}
+
+const storage = makeStorage({
+  aggregator: AGGREGATOR,
+  network: WALRUS_NETWORK,
+  dir: path.join(sealedHome(), "blobs"),
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  get: async (url) => {
+    const res = await fetch(url, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+    return { status: res.status, bytes: async () => new Uint8Array(await res.arrayBuffer()), text: () => res.text() };
+  },
+  morseAdd: async (name, file, contentType) => {
+    const { stdout } = await run(
+      process.execPath,
+      [await morseCli(), ...morseAddArgs(WALRUS_NETWORK, name, file, contentType, EPOCHS)],
+      { timeout: UPLOAD_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
+    );
+    return stdout;
+  },
+});
+
+export const { blobUrl, fetchBlob, fetchVerified, upload, saveLocal, pending } = storage;

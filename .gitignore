@@ -1,0 +1,27 @@
+# dependencies and build output
+node_modules
+contracts/out
+contracts/cache
+contracts/broadcast
+dist
+
+# secrets: never commit
+.env
+.env.*
+!.env.example
+*.keystore
+keystores/
+
+# per-round salts, unopened keys and the transaction journal
+private/
+
+# local agent settings (CLAUDE.md itself is committed: it holds the repo's rules)
+.claude/settings.local.json
+
+# editor and OS
+.DS_Store
+Thumbs.db
+*.log
+
+# fetched by `pnpm contracts:deps`
+contracts/lib

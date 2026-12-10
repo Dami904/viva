@@ -1,0 +1,17 @@
+{
+  "title": "Counting",
+  "questions": [
+    {
+      "prompt": "How many times does the letter r appear in the word strawberry? Answer with the number only.",
+      "type": "numeric",
+      "value": "3",
+      "why": "s-t-R-a-w-b-e-R-R-y: three r's."
+    },
+    {
+      "prompt": "What is the 10th prime number? Answer with the number only.",
+      "type": "numeric",
+      "value": "29",
+      "why": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29."
+    }
+  ]
+}

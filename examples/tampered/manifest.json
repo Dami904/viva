@@ -1,0 +1,172 @@
+[
+  {
+    "name": "honest",
+    "file": "../round-1.bundle.json",
+    "change": "None: the real bundle",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "VERIFIED",
+      "code": null
+    }
+  },
+  {
+    "name": "edited-answer",
+    "file": "edited-answer.json",
+    "change": "One revealed answer changed",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "commitment_mismatch"
+    }
+  },
+  {
+    "name": "edited-key",
+    "file": "edited-key.json",
+    "change": "One key entry changed",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "key_seal_mismatch"
+    }
+  },
+  {
+    "name": "widened-tolerance",
+    "file": "widened-tolerance.json",
+    "change": "A numeric tolerance raised",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "key_seal_mismatch"
+    }
+  },
+  {
+    "name": "inflated-score",
+    "file": "inflated-score.json",
+    "change": "A score raised by one",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "score_mismatch"
+    }
+  },
+  {
+    "name": "swapped-winner",
+    "file": "swapped-winner.json",
+    "change": "The prize moved to the losing entrant",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "payout_mismatch"
+    }
+  },
+  {
+    "name": "dropped-entry",
+    "file": "dropped-entry.json",
+    "change": "An entrant removed, with their payout",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "record_mismatch"
+    }
+  },
+  {
+    "name": "other-round-seal",
+    "file": "other-round-seal.json",
+    "change": "The section's seal replaced by one made for round 2",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "record_mismatch"
+    }
+  },
+  {
+    "name": "edited-transcript",
+    "file": "edited-transcript.json",
+    "change": "A model's output rewritten after the fact",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "content_hash_mismatch"
+    }
+  },
+  {
+    "name": "edited-questions",
+    "file": "edited-questions.json",
+    "change": "A question reworded",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "content_hash_mismatch"
+    }
+  },
+  {
+    "name": "uppercase-answer",
+    "file": "uppercase-answer.json",
+    "change": "A non-canonical answer",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "answer_not_canonical"
+    }
+  },
+  {
+    "name": "malformed",
+    "file": "malformed.json",
+    "change": "A field replaced with the wrong type",
+    "evidence": "honest",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "bundle_invalid"
+    }
+  },
+  {
+    "name": "unknown-contract",
+    "file": "../round-1.bundle.json",
+    "change": "Checked by a verifier pinned to a different contract build",
+    "evidence": "other-pin",
+    "expect": {
+      "verdict": "CAN'T CERTIFY",
+      "code": "contract_unpinned"
+    }
+  },
+  {
+    "name": "rpc-down",
+    "file": "../round-1.bundle.json",
+    "change": "Arc RPC unreachable",
+    "evidence": "rpc-down",
+    "expect": {
+      "verdict": "CAN'T CERTIFY",
+      "code": "evidence_unavailable"
+    }
+  },
+  {
+    "name": "walrus-down-with-copies",
+    "file": "../round-1.bundle.json",
+    "change": "Walrus unreachable; the bundle carries copies",
+    "evidence": "walrus-down",
+    "expect": {
+      "verdict": "VERIFIED",
+      "code": null
+    }
+  },
+  {
+    "name": "walrus-down-no-copies",
+    "file": "walrus-down-no-copies.json",
+    "change": "Walrus unreachable and no copies in the bundle",
+    "evidence": "walrus-down",
+    "expect": {
+      "verdict": "CAN'T CERTIFY",
+      "code": "content_unavailable"
+    }
+  },
+  {
+    "name": "rpc-down-and-tampered",
+    "file": "rpc-down-and-tampered.json",
+    "change": "Arc unreachable, and an answer changed",
+    "evidence": "rpc-down",
+    "expect": {
+      "verdict": "REFUSED",
+      "code": "commitment_mismatch"
+    }
+  }
+]

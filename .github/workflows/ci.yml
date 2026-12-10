@@ -99,5 +99,5 @@ jobs:
           test ! -f package-lock.json
           test ! -f yarn.lock
           test -z "$(git ls-files '.env' '.env.*' ':!:.env.example' 'private/*' '*.keystore')"
-      - name: Live code is only reachable from live:, deploy: and the CLI; nothing opens .env
+      - name: "Live code is only reachable from live:, deploy: and the CLI; nothing opens .env"
         run: node scripts/check-scripts.mjs

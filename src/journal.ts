@@ -12,6 +12,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { network } from "./network.js";
 
 export type Status = "PENDING" | "SENT" | "CONFIRMED" | "FAILED" | "UNKNOWN";
 
@@ -20,6 +21,8 @@ export interface JournalRecord {
   createdAt: string;
   updatedAt: string;
   status: Status;
+  /** The chain the record belongs to. Missing on records made before mainnet support: those are testnet's. */
+  chainId?: number;
   /** What was attempted, e.g. "commit". */
   action: string;
   from: string;
@@ -47,8 +50,18 @@ export class OpenRecordError extends Error {
   }
 }
 
+export const LEGACY_CHAIN_ID = 5042002;
+
+/** The chain a record belongs to. */
+export const recordChainId = (r: JournalRecord) => r.chainId ?? LEGACY_CHAIN_ID;
+
 export function sealedHome(): string {
-  return process.env.SEALED_HOME || path.join(process.cwd(), "private");
+  const n = network();
+  const set = process.env.SEALED_HOME;
+  if (set && n.name === "mainnet" && path.basename(path.resolve(set)) !== "mainnet") {
+    throw new Error(`on mainnet, SEALED_HOME must be a folder named "mainnet" (got ${set}), so testnet and mainnet journals never mix`);
+  }
+  return set || n.home(process.cwd());
 }
 
 const file = () => path.join(sealedHome(), "journal.json");
@@ -131,10 +144,13 @@ export function createRecord(rec: Omit<JournalRecord, "createdAt" | "updatedAt" 
   return locked(() => {
     const records = readJournal();
     if (records.some((r) => r.id === rec.id)) throw new Error(`journal id ${rec.id} already exists`);
-    const blocking = records.find((r) => isOpen(r) && r.from.toLowerCase() === rec.from.toLowerCase());
+    const chainId = network().chainId;
+    const blocking = records.find(
+      (r) => isOpen(r) && recordChainId(r) === chainId && r.from.toLowerCase() === rec.from.toLowerCase(),
+    );
     if (blocking) throw new OpenRecordError(blocking);
     const now = new Date().toISOString();
-    const full: JournalRecord = { ...rec, status: "PENDING", createdAt: now, updatedAt: now };
+    const full: JournalRecord = { ...rec, chainId, status: "PENDING", createdAt: now, updatedAt: now };
     records.push(full);
     write(records);
     return full;
@@ -168,8 +184,10 @@ export function tryUpdateRecord(
 }
 
 /** Records whose outcome is still open. */
+/** Open records of the chain this run is on. Another chain's records are never reconciled or re-sent here. */
 export function unresolved(): JournalRecord[] {
-  return readJournal().filter(isOpen);
+  const chainId = network().chainId;
+  return readJournal().filter((r) => isOpen(r) && recordChainId(r) === chainId);
 }
 
 export interface ChainFacts {

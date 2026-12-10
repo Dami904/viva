@@ -2,7 +2,9 @@
 // The contract is immutable and the pin is what the verifier trusts, so a second deployment must never happen
 // by accident. Pure, so each branch is tested.
 
-import type { JournalRecord } from "./journal.js";
+import { formatUnits } from "viem";
+import { recordChainId, type JournalRecord } from "./journal.js";
+import { checkUsdcToken, mainnetDeployConfirmed, type Network } from "./network.js";
 
 export type DeployPlan =
   | { kind: "refuse-pinned" }
@@ -12,14 +14,68 @@ export type DeployPlan =
   | { kind: "deploy" };
 
 /** `action` is the journal action this contract's deployments are recorded under ("deploy" for SealedExam,
- *  "deploy-private" for PrivateExam), so one contract's deployment is never mistaken for another's. */
-export function planDeploy(journal: JournalRecord[], pinExists: boolean, action = "deploy"): DeployPlan {
+ *  "deploy-private" for PrivateExam), so one contract's deployment is never mistaken for another's. Only
+ *  records of `chainId` count, so a testnet deployment is never pinned as a mainnet one. */
+export function planDeploy(journal: JournalRecord[], pinExists: boolean, action = "deploy", chainId = 5042002): DeployPlan {
   if (pinExists) return { kind: "refuse-pinned" };
-  const earlier = journal.filter((r) => r.action === action && r.status !== "FAILED");
+  const earlier = journal.filter((r) => r.action === action && r.status !== "FAILED" && recordChainId(r) === chainId);
   const open = earlier.find((r) => r.status !== "CONFIRMED");
   if (open) return { kind: "refuse-open", record: open };
   const done = earlier.at(-1);
   if (!done) return { kind: "deploy" };
   if (!done.contractAddress || !done.hash || done.blockNumber === undefined) return { kind: "refuse-incomplete", record: done };
   return { kind: "pin", address: done.contractAddress, hash: done.hash, blockNumber: done.blockNumber, record: done };
+}
+
+export interface DeployFlowDeps<R = unknown> {
+  network: Network;
+  deployer: string;
+  isTTY: boolean;
+  ask(question: string): Promise<string>;
+  say(line: string): void;
+  /** The token at the network's USDC address, and the deployer's balance of it. */
+  token(): Promise<{ address: string; symbol: string; decimals: number; balance: bigint }>;
+  /** Sends the deployment. Called at most once, and on mainnet only after confirmation. */
+  send(): Promise<R>;
+}
+
+/**
+ * Send a deployment. On mainnet, first show the chain, RPC, token and balance, check the token is USDC, and go
+ * ahead only if a person at a terminal types "mainnet". Throws, having sent nothing, otherwise.
+ */
+export async function deployWithConfirmation<R>(d: DeployFlowDeps<R>): Promise<R> {
+  if (d.network.name !== "mainnet") return d.send();
+  const t = await d.token();
+  checkUsdcToken(t.symbol, t.decimals);
+  d.say(`network   Arc mainnet, chain ${d.network.chainId}, RPC ${d.network.rpc}`);
+  d.say(`token     ${t.symbol} at ${t.address} (bound to the contract for good)`);
+  d.say(`deployer  ${d.deployer}, holding ${formatUnits(t.balance, t.decimals)} ${t.symbol}. Gas is paid in real USDC.`);
+  const answer = d.isTTY ? await d.ask('Type "mainnet" to deploy: ') : "";
+  if (!mainnetDeployConfirmed(d.isTTY, answer)) {
+    throw new Error('not confirmed: a mainnet deploy needs a person at a terminal typing "mainnet". Nothing was sent.');
+  }
+  return d.send();
+}
+
+/**
+ * Before pinning an earlier deployment from the journal, the chain must show that its transaction is a contract
+ * creation that succeeded, made this address, and sent exactly `expectedInput`: this contract's bytecode with this
+ * network's USDC as the constructor argument. (The runtime code can't be compared directly: the USDC address is an
+ * immutable baked into it.)
+ */
+export function checkDeployTx(
+  tx: { input: string; to: string | null } | null,
+  receipt: { status: "success" | "reverted"; contractAddress?: string | null } | null,
+  expectedInput: string,
+  address: string,
+): void {
+  if (!tx || !receipt) throw new Error("the deployment transaction was not found on this chain");
+  if (tx.to !== null) throw new Error("that transaction did not create a contract");
+  if (receipt.status !== "success") throw new Error("that deployment transaction reverted");
+  if (tx.input.toLowerCase() !== expectedInput.toLowerCase()) {
+    throw new Error("that transaction did not deploy this contract's bytecode and USDC address");
+  }
+  if ((receipt.contractAddress ?? "").toLowerCase() !== address.toLowerCase()) {
+    throw new Error(`that transaction created ${receipt.contractAddress}, not the address ${address} in the journal`);
+  }
 }

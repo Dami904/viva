@@ -11,6 +11,7 @@ import {
   createRecord,
   OpenRecordError,
   readJournal,
+  sealedHome,
   SETTLE_AFTER_MS,
   unresolved,
   updateRecord,
@@ -104,4 +105,51 @@ test("classify: an unsigned record is left alone while young, and FAILED once ol
   const pending = rec({ status: "PENDING", hash: undefined, nonce: undefined });
   assert.equal(classify(pending, { receipt: null, nextNonce: 0, ageMs: 1_000 }).status, "PENDING");
   assert.equal(classify(pending, { receipt: null, nextNonce: 0, ageMs: OLD }).status, "FAILED");
+});
+
+function onMainnet<T>(fn: () => T): T {
+  const saved = { n: process.env.VIVA_NETWORK, e: process.env.VIVA_EPOCHS };
+  process.env.VIVA_NETWORK = "mainnet";
+  process.env.VIVA_EPOCHS = "2";
+  try {
+    return fn();
+  } finally {
+    if (saved.n === undefined) delete process.env.VIVA_NETWORK; else process.env.VIVA_NETWORK = saved.n;
+    if (saved.e === undefined) delete process.env.VIVA_EPOCHS; else process.env.VIVA_EPOCHS = saved.e;
+  }
+}
+
+test("every record is stamped with the chain it was made for", () => {
+  createRecord({ id: "t", action: "commit", from: "0xa", to: null });
+  assert.equal(readJournal()[0]!.chainId, 5042002);
+  const home = process.env.SEALED_HOME!;
+  process.env.SEALED_HOME = path.join(home, "mainnet");
+  onMainnet(() => createRecord({ id: "m", action: "commit", from: "0xa", to: null }));
+  assert.equal(readJournal()[0]!.chainId, 5042);
+  process.env.SEALED_HOME = home;
+});
+
+test("open records of another chain are invisible: they neither block a send nor get reconciled here", () => {
+  const home = path.join(process.env.SEALED_HOME!, "mainnet");
+  process.env.SEALED_HOME = home;
+  createRecord({ id: "test-open", action: "commit", from: "0xa", to: null });
+  assert.equal(unresolved().length, 1, "testnet sees its own open record");
+  onMainnet(() => {
+    assert.equal(unresolved().length, 0, "mainnet does not see testnet's");
+    createRecord({ id: "main-1", action: "commit", from: "0xa", to: null });
+    assert.deepEqual(unresolved().map((r) => r.id), ["main-1"]);
+  });
+  const legacy = readJournal().map((r) => (r.id === "test-open" ? { ...r, chainId: undefined } : r));
+  fs.writeFileSync(path.join(home, "journal.json"), JSON.stringify(legacy));
+  assert.deepEqual(unresolved().map((r) => r.id), ["test-open"], "a record with no chain is a testnet record");
+});
+
+test("on mainnet a SEALED_HOME that is not a mainnet folder is refused, so journals never mix", () => {
+  const base = process.env.SEALED_HOME!;
+  onMainnet(() => assert.throws(() => sealedHome(), /SEALED_HOME/));
+  process.env.SEALED_HOME = path.join(base, "mainnet");
+  onMainnet(() => assert.equal(sealedHome(), path.join(base, "mainnet")));
+  delete process.env.SEALED_HOME;
+  onMainnet(() => assert.equal(sealedHome(), path.join(process.cwd(), "private", "mainnet")));
+  process.env.SEALED_HOME = base;
 });

@@ -103,3 +103,20 @@ A private round keeps the questions, the answer key and the answers off the publ
   today's elliptic-curve signatures until Arc's post-quantum accounts arrive.
 - **Phase lengths are set by the sponsor.** Very short phases can leave honest parties no time to act. The
   contract enforces no minimum; the verifier will warn.
+
+## Mainnet
+
+The code can run on Arc and Walrus mainnet (`src/network.ts`), but nothing is deployed there yet, and:
+
+- **No outside audit.** The contracts have been reviewed, mutation-tested (every guard caught) and fuzzed, but not
+  audited by a third party. Keep prizes small until they are.
+- **The browser verifier and the live site read testnet only.** Mainnet rounds are checked from the CLI.
+- **Independent roles are your job.** Nothing stops one person from holding every committee seat. On testnet one
+  machine played every role; on mainnet the committee should be separate people on separate machines.
+- **Only the deploy asks for confirmation.** `pnpm live:mainnet <command>` runs any CLI command (funding wallets,
+  creating rounds, entering, claiming) with real USDC and no extra prompt.
+- **No upload relay.** Morse's docs say direct mainnet uploads to about 95 storage nodes can fail with
+  `NotEnoughBlobConfirmationsError` even when nodes are healthy. Viva does not pass `--upload-relay`; a failed upload
+  saves nothing and can be run again.
+- **Storage lifetime is a choice.** `VIVA_EPOCHS` must be set on mainnet; blobs disappear after their epochs end,
+  and `restore` can put them back from saved copies.

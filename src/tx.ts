@@ -14,8 +14,9 @@ import {
   type JournalRecord,
 } from "./journal.js";
 import { errorInfo, log } from "./log.js";
+import { network } from "./network.js";
 
-/** Arc testnet. This client refuses to sign for any other chain. */
+/** Arc testnet's chain ID. By default this client signs only for the chain of the network in src/network.ts. */
 export const ARC_TESTNET_CHAIN_ID = 5042002;
 
 /** Arc silently drops transactions priced under this (20 gwei). */
@@ -45,7 +46,7 @@ export class DefinitiveFailure extends Error {
 }
 
 /** Throws unless the RPC is serving the expected chain. Guards against a mis-set ARC_RPC, mainnet included. */
-export function assertChainId(actual: number, expected: number = ARC_TESTNET_CHAIN_ID): void {
+export function assertChainId(actual: number, expected: number = network().chainId): void {
   if (actual !== expected) {
     throw new Error(`the RPC serves chain ${actual}, but this client only signs for chain ${expected}`);
   }

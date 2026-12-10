@@ -306,3 +306,25 @@ test("abandon: nothing is abandoned if the record was settled meanwhile", async 
   await assert.rejects(abandonWith(settle, "r", "stuck", { now: later(), couldStillMine: true }), /changed to CONFIRMED/);
   assert.equal(only().status, "CONFIRMED");
 });
+
+test("deploy plan: only this chain's deployments count, and a record with no chain is testnet's", () => {
+  assert.equal(planDeploy([dep({ chainId: 5042002 })], false, "deploy", 5042).kind, "deploy", "a testnet deploy is never pinned on mainnet");
+  assert.equal(planDeploy([dep({ status: "UNKNOWN", chainId: 5042002 })], false, "deploy", 5042).kind, "deploy");
+  assert.equal(planDeploy([dep({})], false, "deploy", 5042).kind, "deploy", "legacy records are testnet's");
+  assert.equal(planDeploy([dep({})], false, "deploy", 5042002).kind, "pin");
+  assert.equal(planDeploy([dep({ chainId: 5042 })], false, "deploy", 5042).kind, "pin");
+});
+
+test("the chain check defaults to the chosen network: mainnet refuses testnet's chain and accepts its own", () => {
+  const saved = { n: process.env.VIVA_NETWORK, e: process.env.VIVA_EPOCHS };
+  process.env.VIVA_NETWORK = "mainnet";
+  process.env.VIVA_EPOCHS = "2";
+  try {
+    assert.throws(() => assertChainId(5042002), /5042/);
+    assert.doesNotThrow(() => assertChainId(5042));
+  } finally {
+    if (saved.n === undefined) delete process.env.VIVA_NETWORK; else process.env.VIVA_NETWORK = saved.n;
+    if (saved.e === undefined) delete process.env.VIVA_EPOCHS; else process.env.VIVA_EPOCHS = saved.e;
+  }
+  assert.throws(() => assertChainId(5042), /5042002/);
+});

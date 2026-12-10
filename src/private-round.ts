@@ -1,4 +1,4 @@
-// The actions of a private round, wired to Arc testnet (PrivateExam, pinned in src/private-deployment.json) and
+// The actions of a private round, wired to the Arc network from src/network.ts (PrivateExam, pinned in src/private-deployment[.mainnet].json) and
 // Walrus via Morse. The rules live in src/private-round-ops.ts.
 
 import fs from "node:fs";
@@ -11,6 +11,7 @@ import * as ops from "./private-round-ops.js";
 import type { PqKeyPair } from "./pq.js";
 import type { Solver } from "./round-ops.js";
 import { fetchBlob, upload } from "./walrus.js";
+import { checkPin, network } from "./network.js";
 
 export interface PrivateDeployment {
   chainId: number;
@@ -20,11 +21,11 @@ export interface PrivateDeployment {
   codeHash: Hex;
 }
 
-export const PRIVATE_PIN = new URL("./private-deployment.json", import.meta.url);
+export const PRIVATE_PIN = new URL(`./${network().privatePin}`, import.meta.url);
 
 export function privateDeployment(): PrivateDeployment {
-  if (!fs.existsSync(PRIVATE_PIN)) throw new Error("no src/private-deployment.json: run `pnpm deploy:private-testnet` first");
-  return JSON.parse(fs.readFileSync(PRIVATE_PIN, "utf8")) as PrivateDeployment;
+  if (!fs.existsSync(PRIVATE_PIN)) throw new Error(`no src/${network().privatePin}: run \`pnpm ${network().name === "mainnet" ? "deploy:private-mainnet" : "deploy:private-testnet"}\` first`);
+  return checkPin(JSON.parse(fs.readFileSync(PRIVATE_PIN, "utf8")) as PrivateDeployment, network().chainId, `src/${network().privatePin}`);
 }
 
 const target = (): ContractRef => ({ address: privateDeployment().address, abi });

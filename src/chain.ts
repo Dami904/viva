@@ -1,4 +1,4 @@
-// Arc testnet clients and the deployed contract.
+// Arc clients and the deployed contract, for the network chosen in src/network.ts (testnet unless VIVA_NETWORK=mainnet).
 
 import "dotenv/config";
 import fs from "node:fs";
@@ -18,19 +18,22 @@ import {
   type TransactionReceipt,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { arcTestnet } from "viem/chains";
 import { abi } from "./abi.js";
 import type { Domain } from "./core.js";
 import type { JournalRecord } from "./journal.js";
+import { checkPin, network } from "./network.js";
 import { abandonWith, floorFees, rebroadcastWith, reconcileWith, runTx, SEND_ONCE_TRANSPORT, type ReconcileDeps } from "./tx.js";
 
 export { OpenRecordError } from "./journal.js";
 export { DefinitiveFailure, UnknownOutcome } from "./tx.js";
 
-export const chain = arcTestnet;
-export const RPC = process.env.ARC_RPC || "https://rpc.testnet.arc.io";
-export const USDC = (process.env.USDC || "0x3600000000000000000000000000000000000000") as Address;
-export const EXPLORER = "https://explorer.testnet.arc.io";
+export const NETWORK = network();
+export const chain = NETWORK.chain;
+export const RPC = NETWORK.rpc;
+export const USDC = NETWORK.usdc as Address;
+export const EXPLORER = NETWORK.explorer;
+/** The .env variable holding the funded main wallet's key: a separate one on mainnet, so a testnet key never pays real USDC. */
+export const MAIN_KEY_VAR = NETWORK.name === "mainnet" ? "MAINNET_PRIVATE_KEY" : "PRIVATE_KEY";
 export const USDC_DECIMALS = 6;
 
 export const publicClient = createPublicClient({ chain, transport: http(RPC) });
@@ -49,11 +52,11 @@ export interface Deployment {
   codeHash: Hex;
 }
 
-const DEPLOYMENT_FILE = new URL("./deployment.json", import.meta.url);
+const DEPLOYMENT_FILE = new URL(`./${NETWORK.pin}`, import.meta.url);
 
 export function deployment(): Deployment {
-  if (!fs.existsSync(DEPLOYMENT_FILE)) throw new Error("no src/deployment.json: run `pnpm deploy:testnet` first");
-  return JSON.parse(fs.readFileSync(DEPLOYMENT_FILE, "utf8")) as Deployment;
+  if (!fs.existsSync(DEPLOYMENT_FILE)) throw new Error(`no src/${NETWORK.pin}: run \`pnpm ${NETWORK.name === "mainnet" ? "deploy:mainnet" : "deploy:testnet"}\` first`);
+  return checkPin(JSON.parse(fs.readFileSync(DEPLOYMENT_FILE, "utf8")) as Deployment, NETWORK.chainId, `src/${NETWORK.pin}`);
 }
 
 export function domain(): Domain {
@@ -209,6 +212,11 @@ export const abandon = (id: string, why: string, couldStillMine = false): Promis
 /** A transaction's explorer link. null means the step was already on-chain, so nothing was sent this time. */
 export const txUrl = (hash: Hex | null) => (hash ? `${EXPLORER}/tx/${hash}` : "(already on-chain; nothing sent)");
 export const addressUrl = (a: Address) => `${EXPLORER}/address/${a}`;
+
+/** An optional secret from .env, by name; undefined when unset. Never printed. */
+export function optionalSecretFromEnv(name: "MAINNET_MORSE_PRIVATE_KEY"): string | undefined {
+  return process.env[name] || undefined;
+}
 
 /** A non-wallet secret from .env (the only place secrets are read). Throws if it is missing. */
 export function secretFromEnv(name: "GEMINI_API_KEY"): string {

@@ -46,7 +46,7 @@ its nonce. The three-minute wait and second lookup in `reconcile` are a margin a
 | The public JSON-RPC endpoint answers `suix_getAllBalances` with "Method not found. JSON-RPC on public fullnodes has been deprecated". The gRPC client (`SuiGrpcClient`, `https://fullnode.testnet.sui.io:443`) and GraphQL (`https://graphql.testnet.sui.io/graphql`) work. | Measured (9 Dec 2026) |
 | The Walrus testnet exchange object `0xf4d164ea…9073` swapped 0.1 SUI for 0.1 WAL through `wal_exchange::exchange_all_for_wal`. | Measured |
 
-## Mainnet (for later; nothing runs there yet)
+## Mainnet (switch built; nothing deployed there yet)
 
 Testnet comes first. These are recorded so the move is configuration, not research.
 
@@ -63,9 +63,21 @@ Testnet comes first. These are recorded so the move is configuration, not resear
 | Direct mainnet uploads fan out to about 95 storage nodes and can fail with `NotEnoughBlobConfirmationsError` or "Unable to connect" even when nodes are healthy. `--upload-relay auto` (placed before the subcommand) avoids that for a tip, capped by `--max-tip` (default 0.01 SUI). The relay sees the bytes; Viva's private-round files are already encrypted, public-round files are public anyway. | docs.morsecms.xyz/mainnet.html |
 | Seal on mainnet needs a commercial credential (`MORSE_SEAL_API_KEY` or `MORSE_SEAL_KEY_SERVERS`), and Morse says encryption is not yet verified end to end there. Viva does not use Seal, so this does not block it. | docs.morsecms.xyz/mainnet.html |
 
-**Before any mainnet use:** `src/tx.ts` refuses every chain but 5042002 and `src/chain.ts` is wired to Arc testnet,
-on purpose. Moving needs a reviewed network switch, real USDC, WAL bought on mainnet, and a deployment run by a person
-(CLAUDE.md: no mainnet deployment from an agent session).
+**Network switch (built 10 Dec 2026):** `src/network.ts` picks testnet unless `VIVA_NETWORK=mainnet` exactly; any
+other value is refused. Mainnet gets its own chain check (5042), RPC, explorer, Walrus network and aggregator, USDC
+address, contract pins (`src/*deployment.mainnet.json`), journal, wallets and committee keys (`private/mainnet/`), Arc key
+(`MAINNET_PRIVATE_KEY`) and Sui key for Morse (`MAINNET_MORSE_PRIVATE_KEY`, else Morse's own mainnet profile; the testnet
+`MORSE_PRIVATE_KEY` is removed from Morse's environment). There, testnet's `ARC_RPC`, `WALRUS_AGGREGATOR` and `USDC`
+are ignored, `MAINNET_*` overrides may not point at testnet, `VIVA_EPOCHS` must be set, and `SEALED_HOME` must be a
+folder named `mainnet`. Every journal record carries its chain ID (records without one are testnet's); reconcile,
+re-send, abandon and the one-open-transaction rule only see this chain's records, a pin for another chain is refused,
+and an earlier deployment is pinned only after the chain shows its transaction created that address from this
+bytecode. Measured read-only on 10 Dec 2026: Arc mainnet RPC answers chain 5042, USDC's contract has code there, the
+explorer `https://explorer.arc.io` answers 200, the Walrus mainnet aggregator answers, and the gas price was 25 gwei
+(as on testnet). At that price the testnet deploys cost 0.071 (SealedExam) and 0.079 (PrivateExam) USDC, and a
+private round's transactions cost about 0.005 to 0.05 USDC each. `pnpm deploy:mainnet` and `pnpm deploy:private-mainnet`
+show the chain, RPC, token, deployer and balance, check the token says USDC with 6 decimals, and send only when a
+person at a terminal types `mainnet` (CLAUDE.md: no mainnet deployment from an agent session).
 
 ## Morse CLI 0.14.0 (`@arcadiasystems/morse-cli`)
 

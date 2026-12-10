@@ -6,16 +6,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { sealedHome } from "./journal.js";
+import { optionalSecretFromEnv } from "./chain.js";
+import { network } from "./network.js";
 import { makeStorage, morseAddArgs } from "./storage.js";
 
 const run = promisify(execFile);
-const EPOCHS = process.env.VIVA_EPOCHS || "10";
+const EPOCHS = network().epochs;
 const UPLOAD_TIMEOUT_MS = 240_000;
 const READ_TIMEOUT_MS = 30_000;
 
-/** Walrus testnet only, to match Arc testnet. Passed to Morse on every upload, whatever profile is active. */
-export const WALRUS_NETWORK = "testnet";
-export const AGGREGATOR = process.env.WALRUS_AGGREGATOR || "https://aggregator.walrus-testnet.walrus.space";
+/** The Walrus network matching the Arc network. Passed to Morse on every upload, whatever profile is active. */
+export const WALRUS_NETWORK = network().walrus;
+export const AGGREGATOR = network().aggregator;
 
 let morsePath: string | undefined;
 async function morseCli(): Promise<string> {
@@ -26,6 +28,20 @@ async function morseCli(): Promise<string> {
   const p = path.join(stdout.trim(), "@arcadiasystems", "morse-cli", "dist", "index.js");
   if (!fs.existsSync(p)) throw new Error(`Morse CLI not found at ${p}. Install it with: npm i -g @arcadiasystems/morse-cli`);
   return (morsePath = p);
+}
+
+/**
+ * The environment Morse runs with. On mainnet the testnet Sui key is never passed on: Morse gets
+ * MAINNET_MORSE_PRIVATE_KEY if it is set, and otherwise uses the account in its own mainnet profile.
+ */
+function morseEnv(): NodeJS.ProcessEnv {
+  if (network().name !== "mainnet") return process.env;
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.MORSE_PRIVATE_KEY;
+  delete env.MORSE_NETWORK;
+  const key = optionalSecretFromEnv("MAINNET_MORSE_PRIVATE_KEY");
+  if (key) env.MORSE_PRIVATE_KEY = key;
+  return env;
 }
 
 const storage = makeStorage({
@@ -41,7 +57,7 @@ const storage = makeStorage({
     const { stdout } = await run(
       process.execPath,
       [await morseCli(), ...morseAddArgs(WALRUS_NETWORK, name, file, contentType, EPOCHS)],
-      { timeout: UPLOAD_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
+      { timeout: UPLOAD_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024, env: morseEnv() },
     );
     return stdout;
   },

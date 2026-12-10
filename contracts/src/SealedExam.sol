@@ -25,6 +25,9 @@ contract SealedExam {
     uint256 public constant MAX_ALTERNATIVES = 4;
     uint256 public constant MAX_ANSWER_BYTES = 32;
     uint256 public constant MAX_BLOB_ID_BYTES = 128;
+    /// The longest any one phase may last, and how far ahead the assemble deadline may be set. Without a cap a
+    /// far-future deadline would keep sealed bonds and the prize from ever being cancelled back out.
+    uint256 public constant MAX_PHASE_SECONDS = 180 days;
     /// Numeric answers are fixed-point with 9 decimals.
     uint256 public constant NUMERIC_SCALE = 1e9;
     uint256 public constant MAX_NUMERIC = 1e27; // 18 integer digits at 9 decimals
@@ -163,7 +166,8 @@ contract SealedExam {
     error TransferFailed();
 
     constructor(IERC20 usdc_) {
-        if (address(usdc_) == address(0)) revert BadParams();
+        // An address with no code would "transfer" nothing: a call to it succeeds with empty return data.
+        if (address(usdc_).code.length == 0) revert BadParams();
         usdc = usdc_;
     }
 
@@ -186,7 +190,9 @@ contract SealedExam {
         if (
             prize == 0 || stake == 0 || n == 0 || n > MAX_SECTIONS || questionCounts.length != n
                 || assembleDeadline <= block.timestamp || commitDuration == 0 || keyDuration == 0
-                || revealDuration == 0
+                || revealDuration == 0 || assembleDeadline > block.timestamp + MAX_PHASE_SECONDS
+                || commitDuration > MAX_PHASE_SECONDS || keyDuration > MAX_PHASE_SECONDS
+                || revealDuration > MAX_PHASE_SECONDS
         ) revert BadParams();
 
         roundId = ++roundCount;
@@ -568,6 +574,9 @@ contract SealedExam {
 
     /// "-"? digits{1,18} ("." digits{1,9})?
     function _parse(bytes calldata a) private pure returns (bool, int256) {
+        // The longest valid number is 29 bytes. Bail out before accumulating digits, so oversized input from
+        // parseNumber returns (false, 0) instead of overflowing. reveal() rejects anything over MAX_ANSWER_BYTES.
+        if (a.length > MAX_ANSWER_BYTES) return (false, 0);
         uint256 i;
         bool neg;
         if (a.length != 0 && a[0] == 0x2d) {

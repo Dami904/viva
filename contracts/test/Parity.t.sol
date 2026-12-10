@@ -13,6 +13,8 @@ contract ParityTest is Test {
 
     function setUp() public {
         vm.chainId(5042002);
+        // The constructor now requires the token address to hold code (F-01); give the fixed USDC address some.
+        vm.etch(address(0x3600000000000000000000000000000000000000), hex"00");
         deployCodeTo("SealedExam.sol:SealedExam", abi.encode(address(0x3600000000000000000000000000000000000000)), EXAM);
         exam = SealedExam(EXAM);
     }

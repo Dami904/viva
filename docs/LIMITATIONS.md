@@ -113,6 +113,13 @@ The code can run on Arc and Walrus mainnet (`src/network.ts`), and both contract
 
 - **No outside audit.** The contracts have been reviewed, mutation-tested (every guard caught) and fuzzed, but not
   audited by a third party. Keep prizes small until they are.
+- **The deployed contracts don't have the latest fixes.** A later review fixed three issues on the
+  `olympix-review` branch, which isn't deployed. Until it is, the deployed contracts:
+  - accept a token address with no code (harmless here: the address is fixed USDC, checked at deploy);
+  - can revert, instead of returning false, when `parseNumber` is called with a very long input (scoring is
+    unaffected);
+  - accept deadlines and phase lengths of any length. A round with a far-future deadline can't be cancelled until
+    it passes, so check a round's deadlines before putting money in.
 - **The browser verifier and the live site read testnet only.** Mainnet rounds are checked from the CLI.
 - **Independent roles are your job.** Nothing stops one person from holding every committee seat. On testnet one
   machine played every role; on mainnet the committee should be separate people on separate machines.

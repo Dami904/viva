@@ -27,6 +27,10 @@ What this project does not do, stated plainly.
 
 - The web page is a static build with no hosting of its own; whoever serves it could serve different code. To
   rule that out, build it yourself (`pnpm web`) or use `pnpm viva verify`.
+- The page's "Open rounds" list reads only the 10 most recent `SealedExam` rounds on each network (an older round
+  still open isn't listed; when nothing is, the page says it looked at the latest 10), not `PrivateExam` rounds. It reads one public
+  RPC per network and tries again only on its one-minute refresh; a network it can't read is named, never shown as
+  having nothing open. Its "fund with" amount is the stake plus a gas reserve measured on testnet at 25 gwei.
 - The verifier checks one bundle at a time. Its two notes that read beyond the round are narrow:
   - **USDC from a setter to an entrant** looks only for direct ERC-20 `Transfer` logs from a setter's address to an
     entrant's, between the round's creation and the bundle's block. Money sent through a third wallet, by another
@@ -110,8 +114,9 @@ A private round keeps the questions, the answer key and the answers off the publ
 
 ## Environment
 
-- **Testnet only.** Arc testnet and Walrus testnet. Walrus testnet is wiped periodically and storage expires;
-  the scores and payouts stay verifiable from Arc, the stored content does not.
+- **Mostly testnet.** Most rounds run on Arc testnet and Walrus testnet, which is wiped periodically and whose
+  storage expires; their scores and payouts stay verifiable from Arc, the stored content does not. Mainnet rounds
+  store on Walrus mainnet for as many epochs as were paid for (`VIVA_EPOCHS`, extendable).
 - **Account security follows Arc.** The protocol itself relies only on keccak256, but wallets sign with
   today's elliptic-curve signatures until Arc's post-quantum accounts arrive.
 - **Phase lengths are set by the sponsor.** Very short phases can leave honest parties no time to act. The

@@ -9,6 +9,7 @@ import type { Address, Hex } from "viem";
 import { contentHash, KIND_EXACT, type KeyItem } from "../src/core.js";
 import type { AuthoredSection } from "../src/exam.js";
 import { readState, writeOnce, markState, StateExistsError } from "../src/private-state.js";
+import { ENTRANT_GAS_RESERVE } from "../src/gas.js";
 import * as ops from "../src/round-ops.js";
 
 const SETTER = { address: "0x00000000000000000000000000000000000000a1" as Address };
@@ -215,6 +216,28 @@ test("enter: answers are saved before the commit is sent; a retry reuses them wi
   assert.equal(commits.length, 2);
   assert.ok(commits[1]!.files.includes(`entry-${ENTRANT.address.toLowerCase()}.json`));
   assert.equal(commits[0]!.args[1], commits[1]!.args[1], "the same commitment");
+});
+
+test("enter: a wallet that can't cover the stake plus gas is told how much it holds and needs, and nothing is sent", async () => {
+  const w = fakeWorld();
+  await ops.sealSection(w.deps, SETTER, 1n, exam);
+  let balance = 50_000n;
+  let approvals = 0;
+  w.deps.getRound = async () => ({ bond: 5n, stake: 100_000n }) as ops.RoundView;
+  w.deps.balance = async () => balance;
+  w.deps.ensureAllowance = async () => void approvals++;
+  const s = solverFor(["b", "3"]);
+  const sends = w.calls.length;
+  await assert.rejects(ops.enter(w.deps, ENTRANT, 1n, s.solver), (e: Error) => /holds 0\.05 USDC/.test(e.message) && /needs 0\.12 USDC/.test(e.message) && /gas/.test(e.message));
+  assert.equal(w.calls.length, sends, "nothing sent");
+  assert.equal(approvals, 0, "not even the approve");
+  assert.ok(w.state("entry-" + ENTRANT.address.toLowerCase() + ".json"), "the answers are saved, so a retry doesn't solve again");
+  balance = 100_000n + ENTRANT_GAS_RESERVE - 1n; // a hair short of the stake plus the gas reserve
+  await assert.rejects(ops.enter(w.deps, ENTRANT, 1n, s.solver), /holds 0\.119999 USDC/);
+  assert.equal(approvals, 0);
+  balance = 100_000n + ENTRANT_GAS_RESERVE;
+  assert.ok((await ops.enter(w.deps, ENTRANT, 1n, s.solver)).tx);
+  assert.equal(s.runs(), 1);
 });
 
 test("enter: if the commit landed but the client saw an error, running again sends nothing", async () => {

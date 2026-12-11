@@ -166,3 +166,17 @@ footer { max-width: 1160px; margin: 0 auto; padding: 88px 24px 64px; display: gr
   .links { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .busy-dot::before, .badge.busy::before { animation: none; } }
+
+/* Open rounds */
+.open-list { display: grid; gap: 12px; margin-bottom: 12px; }
+.open-list .placeholder { min-height: 90px; }
+.open-round .head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; margin-bottom: 10px; }
+.open-round .head h3 { margin: 0; }
+.open-round .when { font: 500 14px var(--mono); }
+.open-round .cmds { display: grid; gap: 8px; margin: 12px 0 0; }
+.open-round .cmd { display: grid; grid-template-columns: minmax(150px, max-content) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.open-round .cmd code { background: var(--tint); border-radius: 8px; padding: 6px 10px; overflow-x: auto; white-space: nowrap; }
+.pill.live { color: var(--ok); }
+.guide ol { padding-left: 20px; margin: 14px 0 8px; display: grid; gap: 10px; font-size: 14px; line-height: 1.6; color: var(--soft); }
+.guide summary { cursor: pointer; }
+@media (max-width: 720px) { .open-round .cmd { grid-template-columns: 1fr; } }

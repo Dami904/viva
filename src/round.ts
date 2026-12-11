@@ -2,7 +2,7 @@
 
 import path from "node:path";
 import type { Account, Address } from "viem";
-import { chainNow, deployment, domain, ensureAllowance, read, send, txUrl } from "./chain.js";
+import { chainNow, deployment, domain, ensureAllowance, read, send, txUrl, usdcBalance } from "./chain.js";
 import type { AuthoredSection } from "./exam.js";
 import { sealedHome } from "./journal.js";
 import * as ops from "./round-ops.js";
@@ -23,6 +23,7 @@ function deps(): ops.RoundDeps<Account> {
     send,
     upload: (label, bytes) => upload(label, bytes),
     fetchVerified,
+    balance: (who) => usdcBalance(who),
   };
 }
 

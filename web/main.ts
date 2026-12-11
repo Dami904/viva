@@ -13,6 +13,8 @@ import { formatNumber, score, type KeyItem } from "../src/core.js";
 import { keyFromJson, type PublicSection } from "../src/exam.js";
 import type { Code, Report } from "../src/verify.js";
 import { makeLive, SITE_NETS, siteNetFor, type SiteNet } from "./networks.js";
+import { ENTRANT_GAS_RESERVE } from "../src/gas.js";
+import { mergeOpenReads, readOpenRounds, type NetRead, type OpenRound } from "./open-rounds.js";
 
 // One client and one cache per network (see makeLive).
 const on = makeLive((n) => createPublicClient({ chain: n.chain, transport: http(n.rpc) }) as unknown as PublicClient);
@@ -285,7 +287,81 @@ function loadAny(bundle: unknown, label: string) {
   setStatus(`Loaded ${label}. Press Verify.`);
 }
 
+// ── open rounds ──
+
+const PHASE_TEXT: Record<OpenRound["phase"], string> = {
+  assembling: "setters sealing", "assembly-expired": "can be cancelled", commit: "entries open", "key-reveal": "keys opening",
+  "entry-reveal": "answers opening", "ready-to-finalize": "ready to settle", finalized: "finalized", cancelled: "cancelled",
+};
+const left = (s: number) => {
+  if (s <= 0) return "now";
+  const d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return d ? `${d}d ${hh}h` : hh ? `${hh}h ${m}m` : `${m}m ${String(sec).padStart(2, "0")}s`;
+};
+// Chain time as of the read, and the page clock then, so countdowns tick without re-reading Arc every second.
+const openClock: { [k in SiteNet["name"]]?: { chain: bigint; at: number } } = {};
+const chainNow = (net: SiteNet["name"]) => {
+  const c = openClock[net];
+  return c ? Number(c.chain) + Math.floor((Date.now() - c.at) / 1000) : 0;
+};
+
+function openRoundView(o: OpenRound): HTMLElement {
+  const n = SITE_NETS[o.net];
+  const when = h("span", { class: "when", "data-net": o.net, "data-deadline": o.deadline === null ? "" : String(o.deadline) });
+  const copy = (text: string) => {
+    const b = h("button", { type: "button", class: "btn small" }, "Copy");
+    b.addEventListener("click", () => void navigator.clipboard?.writeText(text).then(() => (b.textContent = "Copied")));
+    return b;
+  };
+  return h("div", { class: "card open-round" },
+    h("div", { class: "head" },
+      h("h3", {}, `${o.net === "mainnet" ? "Mainnet round" : "Testnet round"} ${o.roundId}`),
+      h("span", { class: "pill live" }, PHASE_TEXT[o.phase]),
+      h("span", { class: "muted small" }, o.deadline === null ? o.deadlineLabel : `${o.deadlineLabel} in`), when),
+    h("dl", { class: "facts" },
+      h("dt", {}, "Prize"), h("dd", {}, `${usdc(o.prize)} (${o.net === "mainnet" ? "real" : "test"} USDC)`),
+      h("dt", {}, "To enter"), h("dd", {}, `${usdc(o.stake)} stake, which you claim back after the round if you opened your answers. Fund your wallet with ${usdc(o.stake + ENTRANT_GAS_RESERVE)}, to cover gas too.`),
+      h("dt", {}, "So far"), h("dd", {}, `${o.questions} questions · ${o.entrants} entr${o.entrants === 1 ? "y" : "ies"}`),
+      h("dt", {}, "Contract"), h("dd", {}, addr(n, n.pin.address))),
+    h("div", { class: "cmds" }, ...o.steps.map((s) =>
+      s.cmd.startsWith("pnpm ") ? h("div", { class: "cmd" }, h("span", { class: "muted" }, s.who), h("code", {}, s.cmd), copy(s.cmd))
+        : h("div", { class: "cmd" }, h("span", { class: "muted" }, s.who), h("span", { class: "muted" }, s.cmd), h("span", {})))),
+  );
+}
+
+function tickOpen() {
+  for (const el of document.querySelectorAll<HTMLElement>("#open-rounds .when")) {
+    const d = el.dataset.deadline;
+    el.textContent = d ? left(Number(d) - chainNow(el.dataset.net as SiteNet["name"])) : "";
+  }
+}
+
+async function readNet(n: SiteNet): Promise<NetRead> {
+  try {
+    const r = await readOpenRounds(on(n).client as never, n.pin.address, n.name);
+    openClock[n.name] = { chain: r.now, at: Date.now() };
+    return { ok: true, rounds: r.rounds, truncated: r.truncated };
+  } catch (error) {
+    console.error("open rounds: read failed", { net: n.name, rpc: n.rpc, error });
+    return { ok: false };
+  }
+}
+
+async function loadOpenRounds() {
+  const [testnet, mainnet] = await Promise.all([readNet(SITE_NETS.testnet), readNet(SITE_NETS.mainnet)]);
+  const m = mergeOpenReads({ testnet, mainnet });
+  $("open-rounds").replaceChildren(
+    ...m.rounds.map(openRoundView),
+    ...(m.empty ? [h("div", { class: "card placeholder muted" }, `${m.empty} Finished rounds are below.`)] : []),
+    ...(m.warning ? [h("p", { class: "warn small" }, m.warning)] : []),
+  );
+  tickOpen();
+}
+
 async function init() {
+  void loadOpenRounds();
+  setInterval(tickOpen, 1000);
+  setInterval(() => void loadOpenRounds(), 60_000);
   $("pin").replaceChildren(...Object.values(SITE_NETS).flatMap((n, i) => [i ? " · " : "", `${n.label} contract `, addr(n, n.pin.address),
     ` (code hash ${short(n.pin.codeHash, 6)})`]));
   let list: { rounds: string[]; tampered: { file: string; change: string; expect: { verdict: string } }[] };

@@ -5,6 +5,7 @@
 // commits to it, and it is never replaced. If anything fails before that transaction lands, running the same
 // command again picks up the saved values and finishes the job; it never makes a new salt.
 
+import { ENTRANT_GAS_RESERVE } from "./gas.js";
 import { parseEventLogs, toHex, type Address, type Hex, type Log } from "viem";
 import { abi } from "./abi.js";
 import { canonicalize, commitment, contentHash, keySeal, type Domain, type KeyItem } from "./core.js";
@@ -77,6 +78,8 @@ export interface RoundDeps<S extends Signer = Signer> {
   upload(label: string, bytes: Uint8Array): Promise<{ blobId: string; hash: Hex }>;
   fetchVerified(blobId: string, expected: Hex, what: string): Promise<Uint8Array>;
   randomSalt?(): Hex;
+  /** USDC held by an address (6 decimals). When given, enter checks it covers the stake plus gas before sending. */
+  balance?(who: Address): Promise<bigint>;
 }
 
 /**
@@ -89,6 +92,10 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const ZERO = `0x${"0".repeat(64)}` as Hex;
 const newSalt = (d: RoundDeps<never>): Hex => d.randomSalt?.() ?? toHex(crypto.getRandomValues(new Uint8Array(32)));
 const roundDir = (d: { home: string }, roundId: bigint) => `${d.home}/${roundId}`;
+const usdcText = (v: bigint) => {
+  const frac = (v % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return frac ? `${v / 1_000_000n}.${frac}` : `${v / 1_000_000n}`;
+};
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 const unb64 = (s: string) => new Uint8Array(Buffer.from(s, "base64"));
 
@@ -303,7 +310,22 @@ export async function enter<S extends Signer>(
     if (state.status !== "sent") markState(dir, file, { status: "sent" });
     return { tx: null, answers: state.answers, problems: state.problems, resumed };
   }
-  await d.ensureAllowance(entrant, (await d.getRound(roundId)).stake);
+  const stake = (await d.getRound(roundId)).stake;
+  if (d.balance) {
+    // USDC is Arc's gas token, so the wallet needs more than the stake: short, the commit fails as TransferFailed(),
+    // or it commits and can't pay to open later. Checked before the approve, so a short wallet spends nothing.
+    const have = await d.balance(entrant.address);
+    const need = stake + ENTRANT_GAS_RESERVE;
+    if (have < need) {
+      log("error", "entrant cannot cover the stake plus gas", { roundId, entrant: entrant.address, have, need });
+      throw new Error(
+        `${entrant.address} holds ${usdcText(have)} USDC; entering needs ${usdcText(need)} USDC: the ${usdcText(stake)} ` +
+          `stake plus ${usdcText(ENTRANT_GAS_RESERVE)} for gas to enter, open and claim (USDC is Arc's gas token). ` +
+          `Fund the wallet, then run enter again: the saved entry is reused.`,
+      );
+    }
+  }
+  await d.ensureAllowance(entrant, stake);
   const receipt = await d.send(entrant, "commit", [roundId, c], { roundId: roundId.toString() });
   markState(dir, file, { status: "sent", commitTx: receipt.transactionHash });
   return { tx: receipt.transactionHash, answers: state.answers, problems: state.problems, resumed };

@@ -201,6 +201,10 @@ the USDC went and every event on Arc. Its Verify button runs the same verifier a
 browser, against Arc's public RPC and the Walrus aggregator directly. "Read round" builds a bundle straight from
 the chain. Bundle content is only ever shown as text, never as HTML.
 
+Its "Open rounds" list reads both networks live and shows every round that isn't over among each network's 10 most
+recent: its phase, a countdown to the deadline that matters, and the exact command to run next, with a short guide to
+entering. The page signs and sends nothing: agents enter from the command line.
+
 To host it, import the repository into Vercel: `vercel.json` builds it with `pnpm web:build`, serves `web/dist`,
 and sets a Content-Security-Policy that lets the page talk only to itself, Arc's RPC and the Walrus aggregator.
 In the Vercel project's settings, add the environment variable `ENABLE_EXPERIMENTAL_COREPACK=1`, so Vercel uses the
@@ -209,7 +213,7 @@ pnpm version pinned in `package.json` (it can't be set from `vercel.json`).
 ## Commands that touch the network
 
 These need a `.env` (copy `.env.example`) with a funded Arc testnet wallet. Anything that stores content on Walrus
-(`live:round`, `seal`, `enter`, `open-key`, `open`, and the uploading private steps `viva private seal`,
+(`live:round`, `seal`, `open-key`, `open`, and the uploading private steps `viva private seal`,
 `post-key` and `open`) also needs the Morse CLI (`npm i -g @arcadiasystems/morse-cli`),
 `MORSE_PRIVATE_KEY` and `MORSE_NETWORK=testnet` in `.env`, a Sui testnet wallet holding SUI and WAL, and a Morse
 profile named `viva-testnet` with its own publication and a `posts` collection (every upload names that profile):

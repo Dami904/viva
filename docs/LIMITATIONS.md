@@ -113,13 +113,10 @@ The code can run on Arc and Walrus mainnet (`src/network.ts`), and both contract
 
 - **No outside audit.** The contracts have been reviewed, mutation-tested (every guard caught) and fuzzed, but not
   audited by a third party. Keep prizes small until they are.
-- **Testnet runs v1 of the contracts; mainnet runs v2.** The testnet contracts predate three fixes, so on testnet:
-  - `SealedExam` accepts a token address with no code (harmless there: the address is fixed USDC, checked at deploy);
-  - `parseNumber` can revert, instead of returning false, on a very long input (scoring is unaffected);
-  - deadlines and phase lengths have no cap. A round with a far-future deadline can't be cancelled until it
-    passes, so check a round's deadlines before putting money in.
-- **The verifier trusts one build per network.** Moving testnet to v2 would mean teaching it about retired
-  versions first, or testnet rounds 1-3 would stop verifying.
+- **Lookups by round number read the current contract.** `viva status`, `viva export`, `viva private status`
+  and the live site's "read a round" all read the v2 contracts. Rounds that ran on the retired v1 contracts (testnet
+  rounds 1-3) are kept as bundles in `examples/` and as records in `evidence/`; `viva verify` and the live site
+  still verify those bundles, each against its retired deployment's pinned build.
 - **The browser verifier and the live site read testnet only.** Mainnet rounds are checked from the CLI.
 - **Independent roles are your job.** Nothing stops one person from holding every committee seat. On testnet one
   machine played every role; on mainnet the committee should be separate people on separate machines.

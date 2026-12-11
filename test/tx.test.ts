@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
-import { planDeploy, retiredFrom } from "../src/deploy-plan.js";
+import { planDeploy, retiredFrom, retiredPinsFrom } from "../src/deploy-plan.js";
 import { createRecord, OpenRecordError, readJournal, SETTLE_AFTER_MS, updateRecord, type JournalRecord } from "../src/journal.js";
 import {
   abandonWith,
@@ -312,18 +312,44 @@ test("deploy plan: a retired version's deployment is skipped, so a new version c
   assert.equal(planDeploy([v1], false, "deploy", 5042002, ["0xbeef"]).kind, "pin");
   // a pin still refuses, retired or not
   assert.equal(planDeploy([], true, "deploy", 5042002, ["0xc0de"]).kind, "refuse-pinned");
+  // an older record with no contract address is matched by its deploy transaction instead
+  const legacy = dep({ contractAddress: undefined, hash: "0xAA11" });
+  assert.equal(planDeploy([legacy], false, "deploy", 5042002, ["0xaa11"]).kind, "deploy");
+  assert.equal(planDeploy([legacy], false, "deploy", 5042002, ["0xbb22"]).kind, "refuse-incomplete", "only its own hash retires it");
+});
+
+test("retired pins list both each address and its deploy transaction", () => {
+  const text = JSON.stringify({ chainId: 5042002, address: "0xAbC0000000000000000000000000000000000000", deployTx: "0xDdD0000000000000000000000000000000000000000000000000000000000000" });
+  assert.deepEqual(retiredFrom([{ name: "a.json", text }], 5042002), ["0xAbC0000000000000000000000000000000000000", "0xDdD0000000000000000000000000000000000000000000000000000000000000"]);
+  assert.throws(() => retiredFrom([{ name: "a.json", text: JSON.stringify({ chainId: 1, address: `0x${"1".repeat(40)}`, deployTx: 5 }) }], 1), /a\.json.*deployTx/);
 });
 
 test("retired pins: this chain's addresses are read, and a broken file stops the deploy", () => {
-  const pin = (o: object) => JSON.stringify({ chainId: 5042, address: "0xAbC", ...o });
+  const pin = (o: object) => JSON.stringify({ chainId: 5042, address: "0xAbC0000000000000000000000000000000000000", ...o });
   assert.deepEqual(
-    retiredFrom([{ name: "a.json", text: pin({}) }, { name: "b.json", text: pin({ chainId: 5042002, address: "0xdef" }) }, { name: "notes.txt", text: "x" }], 5042),
-    ["0xAbC"],
+    retiredFrom([{ name: "a.json", text: pin({}) }, { name: "b.json", text: pin({ chainId: 5042002, address: "0xdef0000000000000000000000000000000000000" }) }, { name: "notes.txt", text: "x" }], 5042),
+    ["0xAbC0000000000000000000000000000000000000"],
     "other chains and non-JSON files are ignored",
   );
   assert.throws(() => retiredFrom([{ name: "bad.json", text: "{" }], 5042), /bad\.json/);
   assert.throws(() => retiredFrom([{ name: "typo.json", text: JSON.stringify({ chainId: 5042, adress: "0x1" }) }], 5042), /typo\.json.*address/);
   assert.throws(() => retiredFrom([{ name: "nochain.json", text: JSON.stringify({ address: "0x1" }) }], 5042), /nochain\.json.*chainId/);
+});
+
+test("retired pins for the verifier: one contract's pins for this chain, each complete", () => {
+  const full = (o: object) => JSON.stringify({ chainId: 5042002, address: "0xAbC0000000000000000000000000000000000000", deployBlock: 7, codeHash: `0x${"a".repeat(64)}`, ...o });
+  const files = [
+    { name: "deployment.testnet.v1.json", text: full({}) },
+    { name: "private-deployment.testnet.v1.json", text: full({ address: "0xdef0000000000000000000000000000000000000" }) },
+    { name: "deployment.mainnet.v1.json", text: full({ chainId: 5042, address: "0x1230000000000000000000000000000000000000" }) },
+  ];
+  assert.deepEqual(retiredPinsFrom(files, 5042002, "deployment."), [{ address: "0xAbC0000000000000000000000000000000000000", deployBlock: 7, codeHash: `0x${"a".repeat(64)}` }]);
+  assert.deepEqual(retiredPinsFrom(files, 5042002, "private-deployment.").map((p) => p.address), ["0xdef0000000000000000000000000000000000000"]);
+  assert.throws(() => retiredPinsFrom([{ name: "deployment.x.json", text: full({ codeHash: "0x12" }) }], 5042002, "deployment."), /deployment\.x\.json.*codeHash/);
+  assert.throws(() => retiredPinsFrom([{ name: "deployment.x.json", text: full({ deployBlock: "7" }) }], 5042002, "deployment."), /deployment\.x\.json.*deployBlock/);
+  assert.throws(() => retiredPinsFrom([{ name: "deployment.x.json", text: "{" }], 5042002, "deployment."), /deployment\.x\.json/);
+  assert.throws(() => retiredPinsFrom([{ name: "deployment.x.json", text: full({ deployBlock: -1 }) }], 5042002, "deployment."), /deployment\.x\.json.*deployBlock/);
+  assert.throws(() => retiredPinsFrom([{ name: "deployment.x.json", text: full({ address: "0xabc" }) }], 5042002, "deployment."), /deployment\.x\.json.*20-byte address/);
 });
 
 test("abandon: nothing is abandoned if the record was settled meanwhile", async () => {

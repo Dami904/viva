@@ -8,7 +8,8 @@ import { test } from "node:test";
 import type { Hex } from "viem";
 import { fixtureFiles, OUT, ORIGINAL, type Evidence } from "../scripts/fixtures.js";
 import { chainPart, type Bundle } from "../src/bundle.js";
-import deployment from "../src/deployment.json" with { type: "json" };
+// The example rounds ran on v1 of the testnet contract, now retired.
+import deployment from "../src/retired/deployment.testnet.v1.json" with { type: "json" };
 import { verify, type Code, type VerifyDeps } from "../src/verify.js";
 
 const original = JSON.parse(fs.readFileSync(ORIGINAL, "utf8")) as Bundle;

@@ -94,13 +94,12 @@ pnpm web                                        # the landing page and browser v
 
 ## Deployed
 
-| | |
+| | Arc testnet (chain 5042002), v2, deployed 11 Dec 2026 |
 |---|---|
-| Network | Arc testnet (chain 5042002) |
-| Public rounds (`SealedExam`) | [`0x53ba2e55b62f5f2a17eb0c329b745b9ea01f12e3`](https://explorer.testnet.arc.io/address/0x53ba2e55b62f5f2a17eb0c329b745b9ea01f12e3) |
-| Deploy transaction | [`0x65cfd245…5411efb`](https://explorer.testnet.arc.io/tx/0x65cfd245c2da66a424c62676861562a6e40ef1514b715f79cc21dd90e5411efb) |
-| Private rounds (`PrivateExam`) | [`0x0ff29042e72b3471243ca09b96de2f56ebaa17ef`](https://explorer.testnet.arc.io/address/0x0ff29042e72b3471243ca09b96de2f56ebaa17ef) |
-| Its deploy transaction | [`0xd831df42…e43a6876a`](https://explorer.testnet.arc.io/tx/0xd831df42a83992bcde24621472ecc113b3350c6f1ee13e828d84bc6e43a6876a) |
+| Public rounds (`SealedExam`) | [`0xbb005e233180ed27fcc29f86b292f6efdebd7210`](https://explorer.testnet.arc.io/address/0xbb005e233180ed27fcc29f86b292f6efdebd7210) |
+| Deploy transaction | [`0xffc28933…d715f09b`](https://explorer.testnet.arc.io/tx/0xffc2893305de484422332ae7fe732a200734e578924bf6d29233be58d715f09b) |
+| Private rounds (`PrivateExam`) | [`0x2b12f06c793fda3f022cbbbddff4e8cb883bcd5c`](https://explorer.testnet.arc.io/address/0x2b12f06c793fda3f022cbbbddff4e8cb883bcd5c) |
+| Its deploy transaction | [`0x577d6b22…cb4cad1ae572d`](https://explorer.testnet.arc.io/tx/0x577d6b22b7716f64d4369a119a8e15cd4da42dd512f0f5c6b52fb4cad1ae572d) |
 
 | | Arc mainnet (chain 5042), v2, deployed 11 Dec 2026 |
 |---|---|
@@ -112,18 +111,24 @@ pnpm web                                        # the landing page and browser v
 Mainnet runs v2 of the contracts. v2 adds three fixes from a security review: every round phase is capped at 30
 days, so a stalled round can always be cancelled and refunded; `SealedExam` rejects a token address with no code;
 and `parseNumber` returns false on very long input instead of reverting. Hashes, scoring and payouts are the same as
-v1. Testnet stays on v1, so testnet rounds 1-3 still verify against the contracts they ran on. The v1 mainnet
-contracts (`0xfb6d…d1b4`, `0x42cd…1185`) never ran a round and are retired; their pins are in `src/retired/`.
+v1. Both networks run v2, with the same code hashes on each.
 
-Each mainnet contract was checked on-chain after deployment: its transaction created that address from this repo's
+The earlier v1 contracts are retired; their pins are in `src/retired/`. Testnet rounds 1-3 ran on v1 (`SealedExam`
+[`0x53ba2e55…f12e3`](https://explorer.testnet.arc.io/address/0x53ba2e55b62f5f2a17eb0c329b745b9ea01f12e3), `PrivateExam`
+[`0x0ff29042…17ef`](https://explorer.testnet.arc.io/address/0x0ff29042e72b3471243ca09b96de2f56ebaa17ef)) and still
+verify: the verifier checks a round on a retired deployment against that deployment's own pinned build, and only at
+its own address. The v1 mainnet contracts (`0xfb6d…d1b4`, `0x42cd…1185`) never ran a round.
+
+Each v2 contract was checked on-chain after deployment: its transaction created that address from this repo's
 exact v2 bytecode with USDC (`0x3600…0000`) as the constructor argument, its live code hash matches its pin, and
 `MAX_PHASE_SECONDS()` reads 30 days. No mainnet round has run yet.
 
-Source code for all four contracts is verified on Sourcify (creation and runtime code both match):
+Source code for all four v2 contracts is verified on Sourcify (creation and runtime code both match):
 [SealedExam mainnet](https://repo.sourcify.dev/5042/0x4fea87fc854738f3f49f835ff38d4a86f093dea1),
 [PrivateExam mainnet](https://repo.sourcify.dev/5042/0x15e6d666d8969aa559859ca26d27069ad57df12e),
-[SealedExam testnet](https://repo.sourcify.dev/5042002/0x53ba2e55b62f5f2a17eb0c329b745b9ea01f12e3),
-[PrivateExam testnet](https://repo.sourcify.dev/5042002/0x0ff29042e72b3471243ca09b96de2f56ebaa17ef).
+[SealedExam testnet](https://repo.sourcify.dev/5042002/0xbb005e233180ed27fcc29f86b292f6efdebd7210),
+[PrivateExam testnet](https://repo.sourcify.dev/5042002/0x2b12f06c793fda3f022cbbbddff4e8cb883bcd5c).
+The retired v1 contracts are verified there too.
 Both explorers (Blockscout) show all four as verified: [SealedExam](https://explorer.arc.io/address/0x4fea87fc854738f3f49f835ff38d4a86f093dea1?tab=contract) and
 [PrivateExam](https://explorer.arc.io/address/0x15e6d666d8969aa559859ca26d27069ad57df12e?tab=contract) on mainnet, and both testnet
 contracts. Blockscout marks them as a partial match because the build leaves out the compiler's metadata hash

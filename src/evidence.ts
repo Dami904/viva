@@ -8,7 +8,7 @@ import type { Hex, PublicClient } from "viem";
 import type { Bundle } from "./bundle.js";
 import { exportWith, verifyWith, type Pin } from "./chain-reader.js";
 import { deployment, publicClient } from "./chain.js";
-import { retiredPinsFrom } from "./deploy-plan.js";
+import { readRetiredPins } from "./deploy-plan.js";
 import { sealedHome } from "./journal.js";
 import { network } from "./network.js";
 import { restore } from "./restore-ops.js";
@@ -30,12 +30,7 @@ export const exportBundle = (roundId: bigint): Promise<Bundle> =>
 
 /** Earlier SealedExam versions on this network, from src/retired/: their rounds still verify, each against its own
  *  pinned build at its own address. A broken file there stops the check rather than being skipped. */
-const retired = (): Pin[] => {
-  const dir = fileURLToPath(new URL("./retired/", import.meta.url));
-  if (!fs.existsSync(dir)) return [];
-  const files = fs.readdirSync(dir).map((name) => ({ name, text: fs.readFileSync(path.join(dir, name), "utf8") }));
-  return retiredPinsFrom(files, network().chainId, "deployment.") as Pin[];
-};
+const retired = (): Pin[] => readRetiredPins(fileURLToPath(new URL("./retired/", import.meta.url)), network().chainId);
 
 export const verifyBundle = (input: unknown): Promise<Report> => verifyWith(client, pin(), input, fetchBlob, undefined, retired());
 

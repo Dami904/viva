@@ -2,6 +2,8 @@
 // The contract is immutable and the pin is what the verifier trusts, so a second deployment must never happen
 // by accident. Pure, so each branch is tested.
 
+import fs from "node:fs";
+import path from "node:path";
 import { formatUnits } from "viem";
 import { recordChainId, type JournalRecord } from "./journal.js";
 import { checkUsdcToken, mainnetDeployConfirmed, type Network } from "./network.js";
@@ -54,8 +56,8 @@ export function retiredFrom(files: readonly { name: string; text: string }[], ch
       throw new Error(`src/retired/${f.name} is not valid JSON: ${(e as Error).message}`, { cause: e });
     }
     if (typeof p.chainId !== "number") throw new Error(`src/retired/${f.name} has no numeric chainId`);
-    if (typeof p.address !== "string" || !/^0x[0-9a-fA-F]+$/.test(p.address)) throw new Error(`src/retired/${f.name} has no address`);
-    if (p.deployTx !== undefined && (typeof p.deployTx !== "string" || !/^0x[0-9a-fA-F]+$/.test(p.deployTx))) {
+    if (typeof p.address !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(p.address)) throw new Error(`src/retired/${f.name} has no 20-byte address`);
+    if (p.deployTx !== undefined && (typeof p.deployTx !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(p.deployTx))) {
       throw new Error(`src/retired/${f.name} has a malformed deployTx`);
     }
     if (p.chainId === chainId) out.push(p.address, ...(typeof p.deployTx === "string" ? [p.deployTx] : []));
@@ -64,9 +66,9 @@ export function retiredFrom(files: readonly { name: string; text: string }[], ch
 }
 
 export interface RetiredPin {
-  address: string;
+  address: `0x${string}`;
   deployBlock: number;
-  codeHash: string;
+  codeHash: `0x${string}`;
 }
 
 /** The complete retired pins of one contract (files whose name starts with `prefix`, such as "deployment." or
@@ -78,11 +80,19 @@ export function retiredPinsFrom(files: readonly { name: string; text: string }[]
   for (const f of mine) {
     const p = JSON.parse(f.text) as { chainId: number; address: string; deployBlock?: unknown; codeHash?: unknown };
     if (p.chainId !== chainId) continue;
-    if (!Number.isInteger(p.deployBlock)) throw new Error(`src/retired/${f.name} has no whole-number deployBlock`);
+    if (!Number.isInteger(p.deployBlock) || (p.deployBlock as number) < 0) throw new Error(`src/retired/${f.name} has no whole-number deployBlock`);
     if (typeof p.codeHash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(p.codeHash)) throw new Error(`src/retired/${f.name} has no 32-byte codeHash`);
-    out.push({ address: p.address, deployBlock: p.deployBlock as number, codeHash: p.codeHash });
+    out.push({ address: p.address as `0x${string}`, deployBlock: p.deployBlock as number, codeHash: p.codeHash as `0x${string}` });
   }
   return out;
+}
+
+/** SealedExam's retired pins for `chainId`, read from `dir` (src/retired/), for the verifier. A missing folder is
+ *  none; a broken file throws, naming it. PrivateExam's files are never included. */
+export function readRetiredPins(dir: string, chainId: number): RetiredPin[] {
+  if (!fs.existsSync(dir)) return [];
+  const files = fs.readdirSync(dir).map((name) => ({ name, text: fs.readFileSync(path.join(dir, name), "utf8") }));
+  return retiredPinsFrom(files, chainId, "deployment.");
 }
 
 export interface DeployFlowDeps<R = unknown> {

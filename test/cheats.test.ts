@@ -21,20 +21,28 @@ function honest(original: Bundle): VerifyDeps {
   };
 }
 
-for (const file of ["examples/round-1.bundle.json", "examples/round-2.bundle.json"]) {
+// As the page and CLI run now: v2 is pinned and these rounds' v1 deployment is retired, so every check goes through
+// the retired path. Every cheat must still be caught there.
+const V2 = `0x${"2".repeat(64)}` as Hex;
+function asDeployed(original: Bundle): VerifyDeps {
+  return { ...honest(original), pinnedCodeHash: V2, retired: [{ address: original.contract, codeHash: PIN }] };
+}
+
+for (const file of ["examples/round-1.bundle.json", "examples/round-2.bundle.json"])
+for (const [setup, deps] of [["v1 pinned", honest], ["v1 retired, v2 pinned", asDeployed]] as const) {
   const original = JSON.parse(fs.readFileSync(file, "utf8")) as Bundle;
 
-  test(`${file}: untouched, it is VERIFIED`, async () => {
-    assert.equal((await verify(structuredClone(original), honest(original))).verdict, "VERIFIED");
+  test(`${file} (${setup}): untouched, it is VERIFIED`, async () => {
+    assert.equal((await verify(structuredClone(original), deps(original))).verdict, "VERIFIED");
   });
 
   for (const c of CHEATS) {
-    test(`${file}: "${c.label}" is REFUSED with ${c.expect}`, async () => {
+    test(`${file} (${setup}): "${c.label}" is REFUSED with ${c.expect}`, async () => {
       const b = structuredClone(original);
       const said = c.apply(b);
       assert.notEqual(JSON.stringify(b), JSON.stringify(original), "the cheat changed nothing");
       assert.ok(said.length > 0);
-      const r = await verify(b, honest(original));
+      const r = await verify(b, deps(original));
       assert.equal(r.verdict, "REFUSED");
       assert.ok(r.findings.some((f) => f.code === c.expect), JSON.stringify(r.findings));
     });

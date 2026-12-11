@@ -8,7 +8,7 @@ import { toBase64, type Bundle } from "./bundle.js";
 import { contentHash } from "./core.js";
 import { assertNotAhead, buildChainPart, type ChainReader, type RoundEvent } from "./export-ops.js";
 import type { EntryView, RoundView, SectionView } from "./round-ops.js";
-import { verify, type Report } from "./verify.js";
+import { verify, type Report, type VerifyDeps } from "./verify.js";
 
 export interface Pin {
   address: Address;
@@ -36,7 +36,7 @@ export function makeReader(client: PublicClient, contract: Address): ChainReader
 
 /** Where to start reading logs: a pinned deployment's block (current or retired) if it's that contract, else the
  *  bundle's word. */
-const startBlock = (pins: readonly Pin[], contract: Address, claimed: number) => {
+export const startBlock = (pins: readonly Pin[], contract: Address, claimed: number) => {
   const known = pins.find((p) => p.address.toLowerCase() === contract.toLowerCase());
   return known ? BigInt(known.deployBlock) : BigInt(claimed);
 };
@@ -98,7 +98,18 @@ export function verifyWith(
   cache?: Memo,
   retired: readonly Pin[] = [],
 ): Promise<Report> {
-  return verify(input, {
+  return verify(input, verifyDepsWith(client, pin, fetchBlob, cache, retired));
+}
+
+/** The live dependencies verifyWith checks a bundle with. Exported so its wiring is tested. */
+export function verifyDepsWith(
+  client: PublicClient,
+  pin: Pin,
+  fetchBlob: (id: string) => Promise<BlobResult>,
+  cache?: Memo,
+  retired: readonly Pin[] = [],
+): VerifyDeps {
+  return {
     pinnedCodeHash: pin.codeHash,
     pinnedAddress: pin.address,
     retired,
@@ -124,5 +135,5 @@ export function verifyWith(
       });
       return r.kind === "ok" ? { kind: "ok", bytes: r.bytes.slice() } : r;
     },
-  });
+  };
 }

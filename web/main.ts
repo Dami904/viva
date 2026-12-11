@@ -143,12 +143,12 @@ function renderStats() {
   const paid = rounds.reduce((s, r) => s + r.bundle.payouts.reduce((t, p) => t + BigInt(p.amount), 0n), 0n);
   const files = rounds.reduce((s, r) => s + Object.keys(r.bundle.blobs).length, 0);
   const answers = rounds.reduce((s, r) => s + r.bundle.entries.reduce((t, e) => t + (e.opened?.answers.length ?? 0), 0), 0);
-  const stat = (n: string, what: string) => h("div", {}, h("b", {}, n), h("span", {}, what));
+  const stat = (label: string, n: string, what: string) => h("div", { class: "kpi" }, h("span", { class: "label" }, label), h("b", {}, n), h("span", {}, what));
   $("stats").replaceChildren(
-    stat(String(rounds.length), `rounds run end to end on Arc (${rounds.filter((r) => netOf(r.bundle).name === "mainnet").length} on mainnet)`),
-    stat(formatUnits(paid, 6), "USDC settled by the contract"),
-    stat(String(answers), "sealed answers scored on-chain"),
-    stat(String(files), "files sealed on Walrus"),
+    stat("Rounds", String(rounds.length), `run end to end on Arc, ${rounds.filter((r) => netOf(r.bundle).name === "mainnet").length} on mainnet`),
+    stat("USDC settled", formatUnits(paid, 6), "paid out by the contract itself"),
+    stat("Answers scored", String(answers), "sealed first, then scored on-chain"),
+    stat("Files on Walrus", String(files), "each matched to its sealed hash"),
   );
 }
 
@@ -214,17 +214,20 @@ function renderRound(b: Bundle) {
   });
   const best = b.result.bestScore;
   const won = (e: Bundle["entries"][number]) => b.finalized && e.opened?.score === best;
-  $("exam-title").textContent = `${roundName(b)}: the exam, as graded by the contract`;
+  $("exam-title").replaceChildren(`${roundName(b)}, `, h("em", {}, "graded by the contract"));
 
-  const head = h("div", { class: "card" },
-    h("dl", { class: "facts" },
-      h("dt", {}, "Status"), h("dd", {}, h("span", { class: `pill ${phase}` }, phase), b.finalized ? ` best score ${best}/${rules.length}, ${b.result.winners} winner(s)` : ""),
-      h("dt", {}, "Network"), h("dd", {}, n.name === "mainnet" ? `${n.label}, real USDC` : `${n.label}, test USDC`),
-      h("dt", {}, "Prize"), h("dd", {}, `${usdc(t.prize)}, from sponsor `, addr(n, t.sponsor)),
-      h("dt", {}, "Stakes"), h("dd", {}, `${usdc(t.stake)} per model, ${usdc(t.bond)} bond per setter`),
-      h("dt", {}, "Setters"), h("dd", {}, ...b.sections.map((s, i) => h("span", { class: "chip" }, `§${i + 1} `, addr(n, s.setter), ` · ${s.questionCount} q · `, blob(n, s.questionsBlobId)))),
-      h("dt", {}, "Contract"), h("dd", {}, addr(n, b.contract)),
-    ),
+  const tile = (label: string, value: Node | string, sub: Node | string) =>
+    h("div", {}, h("span", { class: "label" }, label), h("b", {}, value), h("span", { class: "sub" }, sub));
+  const head = h("div", { class: "card summary" },
+    h("div", { class: "summary-tiles" },
+      tile("Status", h("span", { class: `pill ${phase}` }, phase),
+        b.finalized ? `best ${best}/${rules.length} · ${b.result.winners} winner${b.result.winners === 1 ? "" : "s"}` : "not finalized yet"),
+      tile("Prize", usdc(t.prize), h("span", {}, "from ", addr(n, t.sponsor))),
+      tile("To enter", usdc(t.stake), `stake per model · ${usdc(t.bond)} bond per setter`),
+      tile("Network", n.label, n.name === "mainnet" ? "real USDC" : "test USDC")),
+    h("div", { class: "summary-meta" },
+      ...b.sections.map((s, i) => h("span", {}, `Setter ${i + 1}: `, addr(n, s.setter), ` · ${s.questionCount} questions · `, blob(n, s.questionsBlobId))),
+      h("span", {}, "Contract ", addr(n, b.contract))),
   );
 
   const grid = h("div", { class: "card wide" }, h("table", { class: "grid" },
@@ -261,10 +264,23 @@ function renderRound(b: Bundle) {
 
   const role = (a: string) => (b.entries.some((e) => e.entrant === a) ? modelOf(b, a) : a === t.sponsor ? "sponsor" : "setter");
   const paidIn = BigInt(t.prize) + BigInt(t.bond) * BigInt(b.sections.length) + BigInt(t.stake) * BigInt(b.entries.length);
-  const money = h("div", { class: "card" }, h("h3", {}, "Where the USDC went"),
-    h("table", { class: "plain" }, h("tbody", {}, ...b.payouts.map((p) => h("tr", {}, h("td", {}, role(p.account)), h("td", {}, addr(n, p.account)),
-      h("td", { class: "num" }, usdc(p.amount)), h("td", { class: "muted small" }, p.claimed ? "claimed" : "claimable"))))),
-    h("p", { class: "muted small" }, `Paid in ${usdc(paidIn)}, paid out ${usdc(b.payouts.reduce((s, p) => s + BigInt(p.amount), 0n))}.`),
+  const paidOut = b.payouts.reduce((s, p) => s + BigInt(p.amount), 0n);
+  const line = (what: string | Node, amount: bigint | string, note = "") =>
+    h("tr", {}, h("td", {}, what), h("td", { class: "muted small" }, note), h("td", { class: "num" }, usdc(amount)));
+  // Shown as a receipt: what went in, what came out. The verifier is what checks it; this only lays it out.
+  const money = h("div", { class: "card receipt" },
+    h("div", { class: "receipt-head" }, h("h3", {}, "Where the USDC went"), h("span", { class: "label" }, `Receipt · ${roundName(b)}`)),
+    h("p", { class: "label" }, "Paid in"),
+    h("table", { class: "plain" }, h("tbody", {},
+      line("Prize", t.prize, "sponsor"),
+      line(`Setter bonds × ${b.sections.length}`, BigInt(t.bond) * BigInt(b.sections.length)),
+      line(`Model stakes × ${b.entries.length}`, BigInt(t.stake) * BigInt(b.entries.length)))),
+    h("p", { class: "label" }, "Paid out"),
+    h("table", { class: "plain" }, h("tbody", {}, ...b.payouts.map((p) =>
+      line(h("span", {}, role(p.account), " ", addr(n, p.account)), p.amount, p.claimed ? "claimed" : "claimable")))),
+    h("div", { class: `receipt-total ${paidIn === paidOut ? "ok" : "bad"}` },
+      h("span", {}, paidIn === paidOut ? "Balanced" : "Not balanced"),
+      h("span", { class: "num" }, `${usdc(paidIn)} in · ${usdc(paidOut)} out`)),
   );
   const events = h("div", { class: "card" }, h("h3", {}, "On Arc"),
     h("ol", { class: "events" }, ...b.events.map((e) => h("li", {}, h("code", {}, e.name), " ", tx(n, e.tx)))));
@@ -358,12 +374,21 @@ async function loadOpenRounds() {
   tickOpen();
 }
 
+// The nav sits on the red hero until the page scrolls past it.
+function watchNav() {
+  const nav = $("top");
+  const set = () => nav.classList.toggle("scrolled", window.scrollY > 40);
+  set();
+  window.addEventListener("scroll", set, { passive: true });
+}
+
 async function init() {
+  watchNav();
   void loadOpenRounds();
   setInterval(tickOpen, 1000);
   setInterval(() => void loadOpenRounds(), 60_000);
-  $("pin").replaceChildren(...Object.values(SITE_NETS).flatMap((n, i) => [i ? " · " : "", `${n.label} contract `, addr(n, n.pin.address),
-    ` (code hash ${short(n.pin.codeHash, 6)})`]));
+  $("pin").replaceChildren(...Object.values(SITE_NETS).map((n) =>
+    h("li", {}, h("span", {}, n.label), addr(n, n.pin.address), h("span", { class: "muted" }, `code ${short(n.pin.codeHash, 6)}`))));
   let list: { rounds: string[]; tampered: { file: string; change: string; expect: { verdict: string } }[] };
   try {
     list = await (await fetch("examples/index.json")).json();

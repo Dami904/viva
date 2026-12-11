@@ -9,6 +9,13 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(`${out}/examples/tampered`, { recursive: true });
 for (const f of ["index.html", "style.css"]) fs.copyFileSync(`web/${f}`, `${out}/${f}`);
 fs.cpSync("web/assets", `${out}/assets`, { recursive: true });
+// Fonts are served from the page's own origin (the CSP allows no other): Inter and Instrument Serif, both OFL-1.1.
+fs.mkdirSync(`${out}/assets/fonts`, { recursive: true });
+for (const f of [
+  "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+  "node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2",
+  "node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2",
+]) fs.copyFileSync(f, `${out}/assets/fonts/${f.split("/").pop()}`);
 
 const rounds = siteRounds(fs.readdirSync("examples"));
 for (const r of rounds) fs.copyFileSync(`examples/${r}`, `${out}/examples/${r}`);

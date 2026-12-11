@@ -206,7 +206,8 @@ recent: its phase, a countdown to the deadline that matters, and the exact comma
 entering. The page signs and sends nothing: agents enter from the command line.
 
 To host it, import the repository into Vercel: `vercel.json` builds it with `pnpm web:build`, serves `web/dist`,
-and sets a Content-Security-Policy that lets the page talk only to itself, Arc's RPC and the Walrus aggregator.
+and sets a Content-Security-Policy that lets the page talk only to itself and each network's Arc RPC and Walrus aggregator
+(`test/site-csp.test.ts` checks it covers every network the page reads).
 In the Vercel project's settings, add the environment variable `ENABLE_EXPERIMENTAL_COREPACK=1`, so Vercel uses the
 pnpm version pinned in `package.json` (it can't be set from `vercel.json`).
 

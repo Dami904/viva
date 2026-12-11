@@ -22,12 +22,16 @@ export interface HttpResponse {
   text(): Promise<string>;
 }
 
+/** The Morse collection that holds every file a round stores (questions, reasons, transcripts, envelopes). */
+export const FILES_COLLECTION = "posts";
+
 /**
  * Arguments for `morse … entry add`. The network is named explicitly: without it Morse uses whichever profile is
- * active, and a profile switched to mainnet would spend real WAL on uploads this app can never use.
+ * active, and a profile switched to mainnet would spend real WAL on uploads this app can never use. The collection
+ * is named too: `morse collection create` makes the new collection active, which would otherwise redirect uploads.
  */
 export function morseAddArgs(network: string, name: string, file: string, contentType: string, epochs: string): string[] {
-  return ["--json", "--network", network, "--profile", morseProfile(network), "entry", "add", name, "-f", file, "--content-type", contentType, "--epochs", epochs];
+  return ["--json", "--network", network, "--profile", morseProfile(network), "entry", "add", name, "-f", file, "--content-type", contentType, "--epochs", epochs, "-C", FILES_COLLECTION];
 }
 
 /**

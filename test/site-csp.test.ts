@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
+import { SITE_ARCHIVE } from "../web/archive-site.js";
 import { SITE_NETS } from "../web/networks.js";
 
 test("vercel.json's connect-src allows every site network's RPC and Walrus aggregator", () => {
@@ -13,4 +14,5 @@ test("vercel.json's connect-src allows every site network's RPC and Walrus aggre
   for (const n of Object.values(SITE_NETS)) {
     for (const url of [n.rpc, n.aggregator]) assert.ok(connect.includes(new URL(url).origin), `${n.name}: ${url} is blocked by connect-src`);
   }
+  for (const url of [SITE_ARCHIVE.graphql, SITE_ARCHIVE.aggregator]) assert.ok(connect.includes(new URL(url).origin), `archive: ${url} is blocked by connect-src`);
 });

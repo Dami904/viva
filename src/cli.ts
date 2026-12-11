@@ -247,6 +247,19 @@ const commands: Record<string, { help: string; run: () => Promise<number> }> = {
       return lines.some((l) => ["restored-under-other-id", "bad-copy", "no-copy", "wrong-on-walrus", "unreachable"].includes(l.status)) ? 1 : 0;
     },
   },
+  archive: {
+    help: "<bundle.json> [--epochs n]   publish a round's bundle to the rounds collection of Viva's Morse publication (sends nothing if it's already there)",
+    run: async () => {
+      const file = positional[0];
+      if (!file) throw new Error("usage: archive <bundle.json>");
+      const { archive } = await import("./archive-live.js");
+      const r = await archive(file, fs.readFileSync(file, "utf8"), flag("epochs"));
+      const where = r.entryId !== undefined ? ` as entry ${r.entryId}, revision ${r.revision}` : "";
+      const said = { added: `added${where}`, revised: `revised${where}`, unchanged: `already archived${where} with these bytes; nothing sent`, "sent-unconfirmed": "sent, but not visible on Sui yet. Run again later: it checks before sending anything" }[r.status];
+      console.log(`${r.name}: ${said}${r.digest ? ` (Sui digest ${r.digest})` : ""}`);
+      return r.status === "sent-unconfirmed" ? 2 : 0;
+    },
+  },
   private: {
     help: "<step> ...   a private round (questions and answers hidden; post-quantum). `pnpm viva private` lists the steps",
     run: async () => {

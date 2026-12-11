@@ -15,6 +15,9 @@ import type { Code, Report } from "../src/verify.js";
 import { makeLive, roundLabel, SITE_NETS, siteNetFor, type SiteNet } from "./networks.js";
 import { ENTRANT_GAS_RESERVE } from "../src/gas.js";
 import { mergeOpenReads, readOpenRounds, type NetRead, type OpenRound } from "./open-rounds.js";
+import { listArchive, readBlobIds, type ArchiveEntry } from "../src/archive.js";
+import { fetchGql } from "../src/archive-gql.js";
+import { loadArchive, mergeArchive, roundKey, SITE_ARCHIVE } from "./archive-site.js";
 
 // One client and one cache per network (see makeLive).
 const on = makeLive((n) => createPublicClient({ chain: n.chain, transport: http(n.rpc) }) as unknown as PublicClient);
@@ -102,7 +105,7 @@ const busyView = (text: string) => h("div", { class: "verdict busy" }, h("p", { 
 
 // ── state ──
 
-const rounds: { file: string; bundle: Bundle }[] = [];
+const rounds: { file: string; bundle: Bundle; morse?: ArchiveEntry }[] = [];
 let active = 0;
 
 // ── hero: the latest round as a graded paper, stamped by a live check ──
@@ -179,7 +182,7 @@ async function runCheat(c: Cheat | null) {
 
 function renderCheat() {
   $("round-tabs").replaceChildren(...rounds.map((r, i) => {
-    const t = h("button", { type: "button", role: "tab", "aria-selected": String(i === active) }, roundName(r.bundle));
+    const t = h("button", { type: "button", role: "tab", "aria-selected": String(i === active), ...(r.morse ? { class: "on-morse", title: `Also in Viva's Morse archive: entry ${r.morse.id}` } : {}) }, roundName(r.bundle));
     t.addEventListener("click", () => {
       active = i;
       renderCheat();
@@ -227,7 +230,11 @@ function renderRound(b: Bundle) {
       tile("Network", n.label, n.name === "mainnet" ? "real USDC" : "test USDC")),
     h("div", { class: "summary-meta" },
       ...b.sections.map((s, i) => h("span", {}, `Setter ${i + 1}: `, addr(n, s.setter), ` · ${s.questionCount} questions · `, blob(n, s.questionsBlobId))),
-      h("span", {}, "Contract ", addr(n, b.contract))),
+      h("span", {}, "Contract ", addr(n, b.contract)),
+      ...(() => {
+        const m = rounds.find((r) => r.bundle === b || roundKey(r.bundle) === roundKey(b))?.morse;
+        return m ? [h("span", {}, "On Morse ", link(`${SITE_ARCHIVE.explorer}/${SITE_ARCHIVE.publication}`, `entry ${m.id}, revision ${m.revision}`))] : [];
+      })()),
   );
 
   const grid = h("div", { class: "card wide" }, h("table", { class: "grid" },
@@ -382,6 +389,31 @@ function watchNav() {
   window.addEventListener("scroll", set, { passive: true });
 }
 
+/** Mark rounds that are in Viva's Morse archive, and add archived rounds the page doesn't have built in. */
+async function loadMorseArchive() {
+  const note = $("archive-note");
+  const pub = link(`${SITE_ARCHIVE.explorer}/${SITE_ARCHIVE.publication}`, "Viva's Morse publication");
+  note.replaceChildren("Reading the round archive on Morse…");
+  try {
+    const gql = fetchGql(SITE_ARCHIVE.graphql);
+    const list = await listArchive(gql, SITE_ARCHIVE.publication, SITE_ARCHIVE.collection);
+    if (list.state === "absent") return note.replaceChildren("No round archive on ", pub, " yet.");
+    const got = await loadArchive(list, await readBlobIds(gql, list.entries.map((e) => e.blobObjectId)), fetchBlobOn(SITE_NETS.mainnet));
+    const shown = rounds[active]?.bundle;
+    const m = mergeArchive(rounds.map((r) => r.bundle), got.rounds);
+    for (const r of rounds) r.morse = m.onMorse.get(roundKey(r.bundle));
+    for (const a of m.add) rounds.push({ file: `morse:${a.entry.name}`, bundle: a.bundle, morse: a.entry });
+    active = Math.max(0, rounds.findIndex((r) => r.bundle === shown));
+    renderCheat();
+    if (shown) renderRound(shown);
+    const extra = [got.unavailable ? `${got.unavailable} couldn't be read just now` : "", got.skipped ? `${got.skipped} skipped (not a matching round)` : "", got.truncated ? "list cut short" : ""].filter(Boolean).join(", ");
+    note.replaceChildren(`${got.rounds.length} round${got.rounds.length === 1 ? "" : "s"} read live from `, pub, ` on Sui${m.add.length ? `, ${m.add.length} not built into this page` : ""}. Marked ● above.${extra ? ` (${extra})` : ""}`);
+  } catch (err) {
+    console.error("morse archive", err);
+    note.replaceChildren("Could not read the round archive on Morse just now. The rounds above are built into the page.");
+  }
+}
+
 async function init() {
   watchNav();
   void loadOpenRounds();
@@ -402,6 +434,7 @@ async function init() {
   renderCheat();
   renderRound(rounds[active]!.bundle);
   void heroCheck(rounds[active]!.bundle);
+  void loadMorseArchive();
 
   $("honest").addEventListener("click", () => void runCheat(null));
   const pick = $<HTMLSelectElement>("examples");

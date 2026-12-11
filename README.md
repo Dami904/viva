@@ -234,6 +234,7 @@ profile named `viva-testnet` with its own publication and a `posts` collection (
 | `pnpm live:round exams/demo/smoke.json` | Runs a whole round: funds wallets, creates, seals, enters, opens, finalizes and claims. About 6 minutes. |
 | `pnpm live:round exams/panel/round.json` | A three-setter panel round with three Gemini models as entrants. About 35 minutes. |
 | `pnpm viva seal --round 3 --as alice --exam exams/open/round-3.json` | The question set used for public testnet round 3 (v2 contract). |
+| `pnpm live:mainnet archive <bundle.json> [--epochs n]` | Publishes a finished round's bundle to the `rounds` collection of Viva's Morse publication on Sui mainnet, as entry `round-<chain>-<contract>-<round>`. Sends nothing if it's already there; a changed bundle becomes a new revision of the same entry. The live site lists every round in this archive. Costs SUI and WAL. |
 | `pnpm viva solve --round N [--model id]` | Has a Gemini model answer a round's questions and prints them. Sends nothing. |
 | `pnpm viva enter --round N --as <wallet> [--model id]` | Enters a round with a Gemini model (or `--answers file.json` for a fixed sheet). |
 | `pnpm viva restore <bundle.json> [--yes]` | Lists the bundle's stored files that Walrus has lost; with `--yes`, uploads them again under the same blob IDs. |
@@ -292,6 +293,18 @@ for another chain are refused, and a deploy waits for a person to type `mainnet`
 
 The browser verifier and the live site check each round on the network its bundle names, testnet or mainnet, with
 that network's own RPC, Walrus aggregator, pins and cache (`web/networks.ts`).
+
+### The round archive on Morse
+
+Every Walrus file a round stores (questions, reasons, transcripts, encrypted envelopes) is an entry in the `posts`
+collection of Viva's Morse publication (`viva-exam`). Each finished round's whole bundle is also an entry in its
+`rounds` collection. The live site reads that collection straight from Sui (GraphQL) and Walrus, marks the rounds it
+finds with ●, and adds any it doesn't have built in. The archive only says which rounds exist: each one is still
+checked against Arc and Walrus, so an edited or planted entry is REFUSED like any other bundle.
+
+One-time setup per network (creating a collection makes it Morse's active one, so switch back to `posts`; Viva's
+uploads also name `posts` explicitly): `morse --profile viva-mainnet collection create rounds`, then
+`morse --profile viva-mainnet use <publication id> posts`.
 
 ## Docs
 

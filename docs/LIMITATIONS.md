@@ -135,6 +135,11 @@ mainnet yet, and:
   rounds 1-3) are kept as records in `evidence/`, and rounds 1-2 as bundles in `examples/round-N.bundle.json`. Rounds on
   the current testnet contract are kept as `examples/testnet-v2-round-N.bundle.json`; `viva verify` and the live site
   still verify those bundles, each against its retired deployment's pinned build.
+- **The Morse round archive is curated by one key.** Only Viva's publication owner (and any PublisherCap it issues)
+  can add or revise entries, so the archive can leave rounds out. It can't make a false round pass: the site checks
+  every archived bundle against Arc and Walrus. The site trusts the Walrus aggregator to serve the archived bytes and
+  Sui GraphQL to list the entries honestly; an outage of either shows as "could not read the archive", not as
+  "no rounds". The site reads at most 200 archive entries.
 - **The live site trusts a bundle's chainId to pick the network.** A bundle that names the wrong chain is checked
   against that chain and refused, never passed; but reading a round by number needs you to pick the network.
 - **Independent roles are your job.** Nothing stops one person from holding every committee seat. On testnet one

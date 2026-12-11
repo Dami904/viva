@@ -157,7 +157,13 @@ test("uploads name the Walrus network on the command line, so the active Morse p
   const i = args.indexOf("--network");
   assert.ok(i >= 0 && args[i + 1] === "testnet", "--network testnet is passed");
   assert.ok(i < args.indexOf("entry"), "--network is a global flag, so it comes before the subcommand");
-  assert.deepEqual(args.slice(args.indexOf("entry")), ["entry", "add", "q.json", "-f", "/tmp/q.json", "--content-type", "application/json", "--epochs", "10"]);
+  assert.deepEqual(args.slice(args.indexOf("entry")), ["entry", "add", "q.json", "-f", "/tmp/q.json", "--content-type", "application/json", "--epochs", "10", "-C", "posts"]);
+});
+
+test("uploads name the posts collection, so creating another collection (which Morse makes active) can't redirect them", () => {
+  const args = morseAddArgs("mainnet", "q.json", "/tmp/q.json", "application/json", "10");
+  const i = args.indexOf("-C");
+  assert.ok(i > args.indexOf("add") && args[i + 1] === "posts", "-C posts is passed to entry add");
 });
 
 test("uploads name Viva's own Morse profile for their network, never Morse's default or another project's", () => {

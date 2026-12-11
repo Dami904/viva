@@ -134,6 +134,31 @@ and either can succeed without the other being reported. Before re-uploading, lo
 **Not yet measured:** upload size limits, the maximum `--epochs`, what an expired blob returns (assumed 404, unproven),
 and whether a re-upload after expiry returns the original blob ID.
 
+## Sui GraphQL (`https://graphql.{mainnet,testnet}.sui.io/graphql`), probed 11 Dec 2026, for reading Morse
+
+The site reads Viva's Morse round archive with plain `fetch`, without the Morse SDK (which pins `@mysten/sui` 2.39
+and pulls in Seal and Walrus WASM).
+
+| Fact | Source |
+|---|---|
+| **Public fullnodes no longer serve JSON-RPC.** `sui_getObject` on `fullnode.mainnet.sui.io` returns `-32601` "JSON-RPC on public fullnodes has been deprecated. Please migrate to gRPC or GraphQL". | Measured |
+| GraphQL answers CORS preflight from any origin (`access-control-allow-origin: *`), about 0.5 to 0.8 s a query. | Measured |
+| `object(address)` on a Morse `Publication` returns its Move value as JSON: `name`, `slug`, and `collections.contents[]` of `{key, value: {name, storage_mode, next_entry_id, entries: {id, size}}}`. | Measured |
+| A collection's `entries.id` is a table UID, not an object: `object(address)` on it returns `null`. Its rows are read with `address(address) { dynamicFields }`; each node's `name.json` is the entry id (a string) and `value.json` is the entry: `name`, `revisions[]` of `{blob_ref: {"@variant": "Blob", pos0: <blob object id>}, content_type, encrypted, access_policy, seal_id, author}`, `draft_head`, `public_head` (a string, or null). | Measured |
+| A Walrus `Blob` object's `blob_id` is a u256 in decimal. The aggregator's blob ID is its 32 bytes little-endian, base64url without padding (checked: `7917…7696` gives `MN9iwjEI…Da8`, the ID Morse printed). | Measured |
+| **Errors come back with HTTP 200** and `{"data": null, "errors": [...]}`: a malformed address, a page size over the limit. A client that checks only the status reads an error as "no rounds". | Measured |
+| A well-formed address with no object returns `{"data": {"object": null}}`. That means absent, not an outage. | Measured |
+| `dynamicFields(first: n)` refuses `n > 50` ("Page size is too large: 500 > 50"). Pages continue with `pageInfo { hasNextPage endCursor }` and `after:`. | Measured |
+| Several objects can be read in one query with aliases (`a: object(…) b: object(…)`). | Measured |
+| Not measured: rate limits, and how far GraphQL lags the latest checkpoint (an entry added seconds ago may not list yet). | |
+
+| `morse entry add` into the testnet `rounds` collection once exited non-zero with a Node crash trace and stored nothing (the collection was still empty when read back); the same command succeeded at once on a re-run. With the archive's pending marker, the re-run was refused until the collection had been checked by hand. | Measured (11 Dec 2026) |
+
+**For Viva.** A non-200 status, a network error or an `errors` array is an outage ("could not read the archive"),
+never an empty archive. A `null` publication or a missing collection is "no archive". The archive only lists
+rounds: each one is still checked against Arc and Walrus by the verifier, so a wrong or planted entry is REFUSED,
+not believed. The aggregator is trusted to serve the bytes, the same trust as for every other blob.
+
 ## Gemini API
 
 Used only to answer exam questions. It moves no money and changes no chain state: a failed or repeated request

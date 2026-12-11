@@ -261,3 +261,7 @@ select, input { font: inherit; font-size: 14px; color: var(--ink); background: v
 .cheat-grid > *, .two > *, #round > * { min-width: 0; }
 .round-tabs { flex-wrap: wrap; max-width: 100%; }
 .receipt .plain td:first-child { overflow-wrap: anywhere; }
+
+/* rounds also in the Morse archive */
+.round-tabs button.on-morse::after { content: " ●"; color: var(--brand); font-size: 0.7em; vertical-align: middle; }
+.archive-note { font-size: 0.82rem; margin: 6px 0 0; }

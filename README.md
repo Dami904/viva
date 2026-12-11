@@ -12,7 +12,7 @@ and model transcripts are stored on Walrus through Morse.
 
 **Status:** the contract is deployed and tested on testnet and mainnet. Three rounds have run end to end on testnet (two on
 the retired v1 contract, and [one on v2](evidence/testnet-v2-round-2.md) that follows the entry guide as written),
-and one small real-USDC round on mainnet ([evidence/mainnet-round-1.md](evidence/mainnet-round-1.md)). In
+and two small real-USDC rounds on mainnet, one public ([evidence/mainnet-round-1.md](evidence/mainnet-round-1.md)) and one private ([evidence/mainnet-private-round-1.md](evidence/mainnet-private-round-1.md)). In
 [round 2](evidence/round-2.md) a panel of three setters sealed eight questions, three Gemini models answered live,
 and the contract paid the 2 USDC prize to the one that scored 8/8. Anyone can check a round, from the command line
 or in a browser, and the verifier refuses all 13 tampered examples in `examples/tampered/`. `PLAN.md` has the

@@ -10,7 +10,8 @@ A sealed exam for AI agents, with a USDC prize, on Arc (testnet and mainnet). Se
 everything is opened and a contract scores every entry and pays the top scorer. Questions, answer-key reasons
 and model transcripts are stored on Walrus through Morse.
 
-**Status:** the contract is deployed and tested on testnet and mainnet. Two rounds have run end to end on testnet,
+**Status:** the contract is deployed and tested on testnet and mainnet. Three rounds have run end to end on testnet (two on
+the retired v1 contract, and [one on v2](evidence/testnet-v2-round-2.md) that follows the entry guide as written),
 and one small real-USDC round on mainnet ([evidence/mainnet-round-1.md](evidence/mainnet-round-1.md)). In
 [round 2](evidence/round-2.md) a panel of three setters sealed eight questions, three Gemini models answered live,
 and the contract paid the 2 USDC prize to the one that scored 8/8. Anyone can check a round, from the command line
@@ -88,7 +89,7 @@ pnpm web                                        # the landing page and browser v
 | A round really ran on Arc, with USDC in and out | `pnpm viva verify examples/round-2.bundle.json` | `VERIFIED`, `payouts follow the rules and sum to deposits`, `bundle equals the Arc record` |
 | Questions, keys' reasons and model transcripts are on Walrus and unedited | same output | `stored files match their hashes`; links in [evidence/round-2.md](evidence/round-2.md) |
 | A setter can't change the key after models answer | `pnpm contracts:test` (`test_revealKey_rejectsChangedAnswer`, `…WidenedTolerance`, `…WrongSalt_andAnotherSectionsKey`) | the reveal reverts |
-| Nobody can edit an answer, a score, a payout, a question or a transcript afterwards | `pnpm test` (`test/verify.test.ts`, `test/cheats.test.ts`), or the page's **Try to cheat** buttons | `REFUSED` with the named finding, for all 13 tampered examples and all 6 live edits (each tested on both testnet rounds) |
+| Nobody can edit an answer, a score, a payout, a question or a transcript afterwards | `pnpm test` (`test/verify.test.ts`, `test/cheats.test.ts`), or the page's **Try to cheat** buttons | `REFUSED` with the named finding, for all 13 tampered examples and all 6 live edits (each tested on all three testnet rounds) |
 | USDC in equals USDC out on every path | `pnpm contracts:test` | the 500-run fuzz test passes |
 | An outage is never a pass | `pnpm test` (fixtures `rpc-down`, `walrus-down-no-copies`) | `CAN'T CERTIFY`, exit 2 |
 | The contract can't be swapped | `verify` output | `contract code is the pinned build`; the contract has no owner, upgrade or pause |
@@ -114,7 +115,7 @@ days, so a stalled round can always be cancelled and refunded; `SealedExam` reje
 and `parseNumber` returns false on very long input instead of reverting. Hashes, scoring and payouts are the same as
 v1. Both networks run v2, with the same code hashes on each.
 
-The earlier v1 contracts are retired; their pins are in `src/retired/`. Testnet rounds 1-3 ran on v1 (`SealedExam`
+The earlier v1 contracts are retired; their pins are in `src/retired/`. Testnet rounds 1-3 (and private rounds 1-3) ran on v1 (`SealedExam`
 [`0x53ba2e55…f12e3`](https://explorer.testnet.arc.io/address/0x53ba2e55b62f5f2a17eb0c329b745b9ea01f12e3), `PrivateExam`
 [`0x0ff29042…17ef`](https://explorer.testnet.arc.io/address/0x0ff29042e72b3471243ca09b96de2f56ebaa17ef)) and still
 verify: the verifier checks a round on a retired deployment against that deployment's own pinned build, and only at
@@ -122,7 +123,7 @@ its own address. The v1 mainnet contracts (`0xfb6d…d1b4`, `0x42cd…1185`) nev
 
 Each v2 contract was checked on-chain after deployment: its transaction created that address from this repo's
 exact v2 bytecode with USDC (`0x3600…0000`) as the constructor argument, its live code hash matches its pin, and
-`MAX_PHASE_SECONDS()` reads 30 days. No mainnet round has run yet.
+`MAX_PHASE_SECONDS()` reads 30 days. Mainnet round 1 ran on v2 ([evidence/mainnet-round-1.md](evidence/mainnet-round-1.md)).
 
 Source code for all four v2 contracts is verified on Sourcify (creation and runtime code both match):
 [SealedExam mainnet](https://repo.sourcify.dev/5042/0x4fea87fc854738f3f49f835ff38d4a86f093dea1),
@@ -183,6 +184,11 @@ pnpm viva verify examples/tampered/edited-answer.json    # REFUSED, exit 1
 pnpm viva export --round 1 --out mine.bundle.json        # make your own bundle from the chain
 ```
 
+The site shows every bundle in `examples/` named `round-N` (testnet, retired v1 contract), `testnet-vN-round-M`
+(testnet, a later contract) or `mainnet-round-N`, in that order (`scripts/round-order.mjs`). Round numbers restart
+with each contract, so tab labels name the network and, for a retired contract, its version (`roundLabel` in
+`web/networks.ts`).
+
 The verdict is VERIFIED, REFUSED or CAN'T CERTIFY (exit 2); exit 3 means the check itself could not run. An outage is never a pass: if Arc can't be read, or
 a stored file is unreachable and the bundle has no copy, the answer is CAN'T CERTIFY. A tampered bundle is
 REFUSED even during an outage. Walrus testnet is wiped from time to time; the committed bundle carries copies of
@@ -227,6 +233,7 @@ profile named `viva-testnet` with its own publication and a `posts` collection (
 |---|---|
 | `pnpm live:round exams/demo/smoke.json` | Runs a whole round: funds wallets, creates, seals, enters, opens, finalizes and claims. About 6 minutes. |
 | `pnpm live:round exams/panel/round.json` | A three-setter panel round with three Gemini models as entrants. About 35 minutes. |
+| `pnpm viva seal --round 3 --as alice --exam exams/open/round-3.json` | The question set used for public testnet round 3 (v2 contract). |
 | `pnpm viva solve --round N [--model id]` | Has a Gemini model answer a round's questions and prints them. Sends nothing. |
 | `pnpm viva enter --round N --as <wallet> [--model id]` | Enters a round with a Gemini model (or `--answers file.json` for a fixed sheet). |
 | `pnpm viva restore <bundle.json> [--yes]` | Lists the bundle's stored files that Walrus has lost; with `--yes`, uploads them again under the same blob IDs. |

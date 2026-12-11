@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import mainnetPin from "../src/deployment.mainnet.json" with { type: "json" };
 import testnetPin from "../src/deployment.json" with { type: "json" };
-import { makeLive, SITE_NETS, siteNetFor } from "../web/networks.js";
+import { makeLive, roundLabel, SITE_NETS, siteNetFor } from "../web/networks.js";
 
 test("a mainnet bundle is checked against Arc mainnet, Walrus mainnet and the mainnet pin", () => {
   const n = siteNetFor(5042);
@@ -41,4 +41,12 @@ test("each network gets its own client and cache: the same blob ID exists on bot
   assert.notEqual(t.client, m.client);
   assert.equal(on(SITE_NETS.testnet), t, "one per network, reused");
   assert.deepEqual(made, [5042002, 5042]);
+});
+
+test("round labels name the network, and a retired contract's version, so equal round numbers never look alike", () => {
+  const retiredTestnet = SITE_NETS.testnet.retired[0]!.address;
+  assert.equal(roundLabel({ chainId: 5042002, contract: retiredTestnet, roundId: 2 }), "Testnet v1 round 2");
+  assert.equal(roundLabel({ chainId: 5042002, contract: SITE_NETS.testnet.pin.address.toUpperCase(), roundId: 2 }), "Testnet round 2");
+  assert.equal(roundLabel({ chainId: 5042, contract: SITE_NETS.mainnet.pin.address, roundId: 1 }), "Mainnet round 1");
+  assert.equal(roundLabel({ chainId: 5042, contract: SITE_NETS.mainnet.retired[0]!.address, roundId: 1 }), "Mainnet v1 round 1");
 });

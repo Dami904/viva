@@ -12,7 +12,7 @@ import { CHEATS, type Cheat } from "../src/cheats.js";
 import { formatNumber, score, type KeyItem } from "../src/core.js";
 import { keyFromJson, type PublicSection } from "../src/exam.js";
 import type { Code, Report } from "../src/verify.js";
-import { makeLive, SITE_NETS, siteNetFor, type SiteNet } from "./networks.js";
+import { makeLive, roundLabel, SITE_NETS, siteNetFor, type SiteNet } from "./networks.js";
 import { ENTRANT_GAS_RESERVE } from "../src/gas.js";
 import { mergeOpenReads, readOpenRounds, type NetRead, type OpenRound } from "./open-rounds.js";
 
@@ -125,8 +125,8 @@ function renderPaper(b: Bundle, badge: HTMLElement) {
       h("span", { class: "muted" }, "Scored on-chain")),
   );
 }
-/** "Round 2", or "Mainnet round 1": round numbers restart on each network. */
-const roundName = (b: Bundle) => (netOf(b).name === "mainnet" ? `Mainnet round ${b.roundId}` : `Round ${b.roundId}`);
+/** "Testnet round 2", "Mainnet round 1" or "Testnet v1 round 2": see roundLabel. */
+const roundName = (b: Bundle) => roundLabel(b);
 const badgeEl = (cls: string, text: string, title: string) => h("span", { class: `badge ${cls}`, title }, text);
 
 async function heroCheck(b: Bundle) {

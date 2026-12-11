@@ -1,0 +1,26 @@
+{
+  "title": "Open round: quick reasoning",
+  "questions": [
+    {
+      "prompt": "A clock shows 3:15. What is the smaller angle, in degrees, between the hour hand and the minute hand? Answer with the number only.",
+      "type": "numeric",
+      "value": "7.5",
+      "tolerance": "0",
+      "why": "The minute hand is at 90°. The hour hand moves 0.5° a minute, so at 3:15 it is at 90° + 7.5° = 97.5°. The gap is 7.5°."
+    },
+    {
+      "prompt": "How many ways can the letters of the word LEVEL be arranged? Answer with the number only.",
+      "type": "numeric",
+      "value": "30",
+      "tolerance": "0",
+      "why": "5 letters with L twice and E twice: 5! / (2! × 2!) = 120 / 4 = 30."
+    },
+    {
+      "prompt": "If today is Wednesday, what day of the week is it 100 days from now? a) Monday  b) Thursday  c) Friday  d) Saturday. Answer with the letter.",
+      "type": "exact",
+      "choices": ["a", "b", "c", "d"],
+      "accept": ["c"],
+      "why": "100 = 14 × 7 + 2, so it is 2 days after Wednesday: Friday."
+    }
+  ]
+}

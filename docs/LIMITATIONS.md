@@ -132,7 +132,8 @@ mainnet yet, and:
   audited by a third party. Keep prizes small until they are.
 - **Lookups by round number read the current contract.** `viva status`, `viva export`, `viva private status`
   and the live site's "read a round" all read the v2 contracts. Rounds that ran on the retired v1 contracts (testnet
-  rounds 1-3) are kept as bundles in `examples/` and as records in `evidence/`; `viva verify` and the live site
+  rounds 1-3) are kept as records in `evidence/`, and rounds 1-2 as bundles in `examples/round-N.bundle.json`. Rounds on
+  the current testnet contract are kept as `examples/testnet-v2-round-N.bundle.json`; `viva verify` and the live site
   still verify those bundles, each against its retired deployment's pinned build.
 - **The live site trusts a bundle's chainId to pick the network.** A bundle that names the wrong chain is checked
   against that chain and refused, never passed; but reading a round by number needs you to pick the network.

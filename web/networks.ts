@@ -68,3 +68,13 @@ export function makeLive<C>(createClient: (n: SiteNet) => C) {
     return x;
   };
 }
+
+/**
+ * "Testnet round 2", "Mainnet round 1", or for a round on a retired contract "Testnet v1 round 2": round numbers
+ * restart with each network and each contract, so the label names both.
+ */
+export function roundLabel(b: { chainId?: unknown; contract: string; roundId: number | string }): string {
+  const n = siteNetFor(b.chainId);
+  const old = n.retired.findIndex((p) => p.address.toLowerCase() === b.contract.toLowerCase());
+  return `${n.name === "mainnet" ? "Mainnet" : "Testnet"}${old >= 0 ? ` v${old + 1}` : ""} round ${b.roundId}`;
+}

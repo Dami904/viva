@@ -1,4 +1,4 @@
-// Every "try to cheat" button on the web page must be caught, with the finding it names, on both real rounds.
+// Every "try to cheat" button on the web page must be caught, with the finding it names, on every real testnet round.
 // Offline: each bundle's own record stands in for Arc and Walrus.
 
 import assert from "node:assert/strict";
@@ -7,19 +7,21 @@ import { test } from "node:test";
 import type { Hex } from "viem";
 import { chainPart, type Bundle } from "../src/bundle.js";
 import { CHEATS } from "../src/cheats.js";
-// The example rounds ran on v1 of the testnet contract, now retired.
+import current from "../src/deployment.json" with { type: "json" };
+// Testnet rounds 1 and 2 ran on v1 of the testnet contract, now retired; testnet-v2-round-N ran on the current one.
 import deployment from "../src/retired/deployment.testnet.v1.json" with { type: "json" };
 import { verify, type VerifyDeps } from "../src/verify.js";
 
 const PIN = deployment.codeHash as Hex;
-function honest(original: Bundle): VerifyDeps {
-  return {
-    pinnedCodeHash: PIN,
+function honestAt(pin: Hex) {
+  return (original: Bundle): VerifyDeps => ({
+    pinnedCodeHash: pin,
     readChain: async () => structuredClone(chainPart(original)),
-    codeHash: async () => PIN,
+    codeHash: async () => pin,
     fetchBlob: async (id) => (Object.hasOwn(original.blobs, id) ? { kind: "ok", bytes: new Uint8Array(Buffer.from(original.blobs[id]!, "base64")) } : { kind: "missing" }),
-  };
+  });
 }
+const honest = honestAt(PIN);
 
 // As the page and CLI run now: v2 is pinned and these rounds' v1 deployment is retired, so every check goes through
 // the retired path. Every cheat must still be caught there.
@@ -28,8 +30,21 @@ function asDeployed(original: Bundle): VerifyDeps {
   return { ...honest(original), pinnedCodeHash: V2, retired: [{ address: original.contract, codeHash: PIN }] };
 }
 
-for (const file of ["examples/round-1.bundle.json", "examples/round-2.bundle.json"])
-for (const [setup, deps] of [["v1 pinned", honest], ["v1 retired, v2 pinned", asDeployed]] as const) {
+const RUNS: [string, string, (b: Bundle) => VerifyDeps][] = [
+  ...["examples/round-1.bundle.json", "examples/round-2.bundle.json"].flatMap((f) => [
+    [f, "v1 pinned", honest] as [string, string, (b: Bundle) => VerifyDeps],
+    [f, "v1 retired, v2 pinned", asDeployed] as [string, string, (b: Bundle) => VerifyDeps],
+  ]),
+  ["examples/testnet-v2-round-2.bundle.json", "current contract pinned", honestAt(current.codeHash as Hex)],
+];
+
+test("the current-contract example really is on the pinned testnet contract", () => {
+  const b = JSON.parse(fs.readFileSync("examples/testnet-v2-round-2.bundle.json", "utf8")) as Bundle;
+  assert.equal(b.contract.toLowerCase(), current.address.toLowerCase());
+  assert.equal(b.chainId, current.chainId);
+});
+
+for (const [file, setup, deps] of RUNS) {
   const original = JSON.parse(fs.readFileSync(file, "utf8")) as Bundle;
 
   test(`${file} (${setup}): untouched, it is VERIFIED`, async () => {

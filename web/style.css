@@ -257,3 +257,7 @@ select, input { font: inherit; font-size: 14px; color: var(--ink); background: v
 .summary-meta a { font-family: var(--mono); font-size: 12.5px; }
 @media (max-width: 900px) { .summary-tiles { grid-template-columns: 1fr 1fr; } .summary-tiles > div:nth-child(3) { border-left: 0; }
   .summary-tiles > div:nth-child(n+3) { border-top: 1px solid var(--line); } }
+/* grid children shrink to the column instead of growing to their content; round tabs wrap on small screens */
+.cheat-grid > *, .two > *, #round > * { min-width: 0; }
+.round-tabs { flex-wrap: wrap; max-width: 100%; }
+.receipt .plain td:first-child { overflow-wrap: anywhere; }

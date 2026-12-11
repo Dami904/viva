@@ -36,3 +36,8 @@ name Viva's own profile for their network, `viva-testnet` or `viva-mainnet`.
 **Verifier:** `pnpm live:mainnet verify examples/mainnet-round-1.bundle.json` gives VERIFIED as of Arc block
 35785663: keys match their seals, entries match their commitments, scores and payouts recompute, the contract code
 is the pinned v2 build, the bundle equals the Arc record, and every stored file matches its hash.
+
+**Storage extended.** The four files were first stored for 2 Walrus epochs (epochs 45 to 47, until about 29 Dec
+2026; a mainnet epoch is 14 days). On 11 Dec 2026 all four were extended by 26 epochs in one Sui transaction,
+[`HyU4kX5V…jEqxq`](https://suiscan.xyz/mainnet/tx/HyU4kX5VrKqyihfBaD1c4QoSFUmX7WpLUJ3MaqSjEqxq), for 0.762 WAL: they
+now end at epoch 73, about 28 Dec 2027.

@@ -159,6 +159,24 @@ never an empty archive. A `null` publication or a missing collection is "no arch
 rounds: each one is still checked against Arc and Walrus by the verifier, so a wrong or planted entry is REFUSED,
 not believed. The aggregator is trusted to serve the bytes, the same trust as for every other blob.
 
+## Agent payments on Arc: EIP-3009, x402 and Circle Gateway (researched 11 Dec 2026)
+
+| Fact | Source |
+|---|---|
+| **Arc's USDC supports EIP-3009 on both networks.** `0x3600…0000` answers `TRANSFER_WITH_AUTHORIZATION_TYPEHASH` (`0x7c7c6cdb…2267`), `RECEIVE_WITH_AUTHORIZATION_TYPEHASH` (`0xd099cc98…3de8`), `authorizationState`, and `DOMAIN_SEPARATOR` (testnet `0x36119152…c6b0`, mainnet `0x94050692…df84`); `name()` is "USDC" and `version()` "2" (Circle FiatToken v2). | Measured (eth_call, both networks) |
+| x402's `exact` scheme on EVM is an EIP-3009 `transferWithAuthorization` to the seller's `payTo`, submitted by a facilitator that pays the gas. Circle's Facilitator Service supports Arc. | developers.circle.com/x402-facilitators/x402.md |
+| **Circle Gateway nanopayments settle into the seller's Gateway balance, not to its address on-chain.** The buyer first deposits USDC into a Gateway Wallet contract (one on-chain transaction), then signs EIP-712 authorizations off-chain. Gateway batches them ("often several minutes") and settles net positions; the seller withdraws from its balance later. | developers.circle.com/gateway/nanopayments, buyer and seller quickstarts |
+| Gateway requires EOA signatures (no ERC-1271) and documents no hook or callback on the recipient. The seller is told to choose "an EVM wallet address". | same |
+| Gateway authorizations must be valid for at least 7 days; the seller gets the resource when Gateway accepts the payment, before on-chain settlement. Reversal after acceptance: not stated. | seller quickstart |
+| Arc testnet is a Gateway chain (domain 26, `eip155:5042002`); Arc mainnet is listed. Testnet API: `https://gateway-api-testnet.circle.com`. Gateway contract addresses on Arc: not found in the pages read. | supported-blockchains page |
+
+**For Viva.** A Gateway payment can't reach the contract's escrow: it lands in a Gateway balance owned by an EOA,
+with no call into the contract. Using it for entry would need an operator who receives stakes in its own Gateway
+balance and fronts them on-chain, which adds an owner holding entrants' money, against the rule that every USDC is
+claimable by exactly the parties the rules name. EIP-3009 `receiveWithAuthorization` gives the same agent
+experience (sign once, no gas, anyone relays) straight into the contract: only the contract can redeem an
+authorization made out to it, so a relayer can neither redirect nor front-run the stake.
+
 ## Gemini API
 
 Used only to answer exam questions. It moves no money and changes no chain state: a failed or repeated request

@@ -27,7 +27,7 @@ contract SealedExam {
     uint256 public constant MAX_BLOB_ID_BYTES = 128;
     /// The longest any one phase may last, and how far ahead the assemble deadline may be set. Without a cap a
     /// far-future deadline would keep sealed bonds and the prize from ever being cancelled back out.
-    uint256 public constant MAX_PHASE_SECONDS = 180 days;
+    uint256 public constant MAX_PHASE_SECONDS = 30 days;
     /// Numeric answers are fixed-point with 9 decimals.
     uint256 public constant NUMERIC_SCALE = 1e9;
     uint256 public constant MAX_NUMERIC = 1e27; // 18 integer digits at 9 decimals

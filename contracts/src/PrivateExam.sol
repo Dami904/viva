@@ -30,7 +30,7 @@ contract PrivateExam {
     uint256 public constant MAX_BLOB_ID_BYTES = 128;
     /// The longest any one phase may last, including the wait until registration closes. Without a cap a
     /// far-future deadline would keep the prize, bonds and stakes from ever being cancelled back out.
-    uint256 public constant MAX_PHASE_SECONDS = 180 days;
+    uint256 public constant MAX_PHASE_SECONDS = 30 days;
     uint256 public constant MAX_SUI_ADDRESS_BYTES = 66;
     uint256 public constant MLKEM768_PUBLIC_KEY_BYTES = 1184;
     bytes32 public constant RESULT_TAG = keccak256("viva-private-result-1");

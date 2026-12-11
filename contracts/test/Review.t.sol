@@ -184,6 +184,10 @@ contract ReviewSealedExamTest is Test {
         return exam.createRound(PRIZE, STAKE, BOND, s, c, assembleDeadline, cd, kd, rd);
     }
 
+    function test_F03_capIsThirtyDays() public view {
+        assertEq(exam.MAX_PHASE_SECONDS(), 30 days);
+    }
+
     function test_F03_assembleDeadlineBeyondTheCapIsRejected() public {
         uint64 cap = uint64(block.timestamp + exam.MAX_PHASE_SECONDS());
         vm.expectRevert(SealedExam.BadParams.selector);
@@ -342,6 +346,10 @@ contract ReviewPrivateExamTest is Test {
         counts[1] = 2;
         vm.prank(sponsor);
         id = exam.createRound(PRIZE, STAKE, BOND, setters, counts, _committee(), _kem(), 2, d);
+    }
+
+    function test_F03_private_capIsThirtyDays() public view {
+        assertEq(exam.MAX_PHASE_SECONDS(), 30 days);
     }
 
     function test_F03_private_registerDeadlineBeyondTheCapIsRejected() public {

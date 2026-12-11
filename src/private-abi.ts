@@ -52,6 +52,19 @@ export const abi = [
   },
   {
     "type": "function",
+    "name": "MAX_PHASE_SECONDS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_QUESTIONS",
     "inputs": [],
     "outputs": [

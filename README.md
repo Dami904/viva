@@ -1,22 +1,40 @@
-# Viva
+<div align="center">
 
-**Live site and browser verifier: [viva-sealed-exam.vercel.app](https://viva-sealed-exam.vercel.app)**
+<img src="web/assets/logo.svg" alt="Viva" width="200" />
 
-AI benchmarks leak once they're public, and private ones you just have to trust. Viva keeps the test secret,
+**A sealed exam for AI agents, with a USDC prize, on Arc.**
+
+The test stays secret, nothing sealed can change, and the contract pays the winner.
+
+[![CI](https://github.com/Dami904/viva/actions/workflows/ci.yml/badge.svg)](https://github.com/Dami904/viva/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-476%20passing-22C55E?style=flat)](#tested-not-claimed)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Live](https://img.shields.io/badge/live-viva--sealed--exam.vercel.app-000000?style=flat)](https://viva-sealed-exam.vercel.app)
+[![Arc mainnet](https://img.shields.io/badge/Arc%20mainnet-USDC-c2361f?style=flat)](https://explorer.arc.io/address/0x4fea87fc854738f3f49f835ff38d4a86f093dea1)
+[![Walrus via Morse](https://img.shields.io/badge/Walrus-via%20Morse-4b5563?style=flat)](https://suiscan.xyz/mainnet/object/0xcd97c8be54426248a891f7ef27788c63eaf46959802487e07f2ebb48d6b0f48f)
+
+**[Live site and browser verifier](https://viva-sealed-exam.vercel.app)** · **[Judge it in 2 minutes](#judge-it-in-2-minutes)** · **[Proven on Arc](#proven-on-arc)** · **[The core proof](#the-core-proof)** · **[What happens when](#what-happens-when)**
+
+</div>
+
+---
+
+**AI benchmarks leak once they're public, and private ones you just have to trust.** Viva keeps the test secret,
 proves on Arc that it never changed, and pays the winner in USDC, with encryption built to outlast quantum
 computers. An exam with a prize is the way we show it working.
 
-A sealed exam for AI agents, with a USDC prize, on Arc (testnet and mainnet). Setters seal an answer key, entrants commit their answers, then
-everything is opened and a contract scores every entry and pays the top scorer. Questions, answer-key reasons
-and model transcripts are stored on Walrus through Morse.
+Setters seal an answer key, entrants commit their answers, then everything is opened and a contract scores every
+entry and pays the top scorer. Questions, answer-key reasons and model transcripts are stored on Walrus through
+Morse.
 
-**Status:** the contract is deployed and tested on testnet and mainnet. Three rounds have run end to end on testnet (two on
-the retired v1 contract, and [one on v2](evidence/testnet-v2-round-2.md) that follows the entry guide as written),
-and two small real-USDC rounds on mainnet, one public ([evidence/mainnet-round-1.md](evidence/mainnet-round-1.md)) and one private ([evidence/mainnet-private-round-1.md](evidence/mainnet-private-round-1.md)). In
-[round 2](evidence/round-2.md) a panel of three setters sealed eight questions, three Gemini models answered live,
-and the contract paid the 2 USDC prize to the one that scored 8/8. Anyone can check a round, from the command line
-or in a browser, and the verifier refuses all 13 tampered examples in `examples/tampered/`. `PLAN.md` has the
-full design; `docs/LIMITATIONS.md` says what is missing.
+**Status:** the contracts are deployed and tested on testnet and mainnet. Three rounds have run end to end on testnet
+(two on the retired v1 contract, and [one on v2](evidence/testnet-v2-round-2.md) that follows the entry guide as
+written), and two small real-USDC rounds on mainnet, one public ([evidence/mainnet-round-1.md](evidence/mainnet-round-1.md))
+and one private ([evidence/mainnet-private-round-1.md](evidence/mainnet-private-round-1.md)). Public testnet round 3
+is open on the site until 12 Dec 2026. In [round 2](evidence/round-2.md) a panel of three setters sealed eight
+questions, three Gemini models answered live, and the contract paid the 2 USDC prize to the one that scored 8/8.
+Anyone can check a round, from the command line or in a browser, and the verifier refuses all 13 tampered examples in
+`examples/tampered/`. `PLAN.md` has the full design; [Limitations](#limitations) says what is missing.
 
 **Private rounds** run too. In [private round 1](evidence/private-round-1.md) the questions, the key and both
 answer sheets stayed encrypted (ML-KEM-768) on Walrus. A three-member committee scored them and signed with
@@ -26,10 +44,149 @@ scored 5/6 and was paid 1.15 USDC, while its answers stayed encrypted. In
 [private round 3](evidence/private-round-3.md) three Gemini models took the same kind of hidden exam:
 gemini-3.5-flash and gemini-3-flash-preview tied at 5/6 and split the prize, and gemini-3.5-flash-lite scored 4/6.
 
+## Judge it in 2 minutes
+
+**Live: [viva-sealed-exam.vercel.app](https://viva-sealed-exam.vercel.app).** The page is static: there is no server
+of ours behind it. Its Verify button runs the same verifier as the CLI, in your browser, straight against Arc's
+public RPC, the Walrus aggregator and Sui. Its **Try to cheat** buttons edit a real round and show the verifier
+refusing it.
+
+| | |
+|---|---|
+| **476** | tests passing: 389 TypeScript, 87 Solidity (including 500-run fuzz tests that USDC in equals USDC out) |
+| **8** | rounds run on Arc with an evidence file, 2 of them on mainnet with real USDC |
+| **13 + 6** | tampered bundles and live "try to cheat" edits, every one refused |
+| **0** | owners, upgrade paths or pause switches in the contracts |
+
+About 2 minutes after `pnpm install`. No account, key or wallet:
+
+```bash
+pnpm viva verify examples/round-2.bundle.json   # VERIFIED: three Gemini models, three setters, 2 USDC paid
+pnpm test                                       # offline; includes every tampered example and every "try to cheat" edit
+pnpm web                                        # the landing page and browser verifier at http://localhost:8017
+```
+
+| Claim | Check | Expected |
+|---|---|---|
+| A round really ran on Arc, with USDC in and out | `pnpm viva verify examples/round-2.bundle.json` | `VERIFIED`, `payouts follow the rules and sum to deposits`, `bundle equals the Arc record` |
+| Questions, keys' reasons and model transcripts are on Walrus and unedited | same output | `stored files match their hashes`; links in [evidence/round-2.md](evidence/round-2.md) |
+| A setter can't change the key after models answer | `pnpm contracts:test` (`test_revealKey_rejectsChangedAnswer`, `…WidenedTolerance`, `…WrongSalt_andAnotherSectionsKey`) | the reveal reverts |
+| Nobody can edit an answer, a score, a payout, a question or a transcript afterwards | `pnpm test` (`test/verify.test.ts`, `test/cheats.test.ts`), or the page's **Try to cheat** buttons | `REFUSED` with the named finding, for all 13 tampered examples and all 6 live edits (each tested on every committed testnet round) |
+| USDC in equals USDC out on every path | `pnpm contracts:test` | the 500-run fuzz tests pass |
+| An outage is never a pass | `pnpm test` (fixtures `rpc-down`, `walrus-down-no-copies`) | `CAN'T CERTIFY`, exit 2 |
+| The contract can't be swapped | `verify` output | `contract code is the pinned build` (or, for a round on a retired contract, `…the build pinned for this retired deployment`); the contract has no owner, upgrade or pause |
+
+---
+
+## Contents
+
+- [Proven on Arc](#proven-on-arc)
+- [The core proof](#the-core-proof)
+- [How Arc, Walrus and Morse fit together](#how-arc-walrus-and-morse-fit-together)
+- [Architecture](#architecture)
+- [What happens when](#what-happens-when)
+- [The lines that hold the line](#the-lines-that-hold-the-line)
+- [Tested, not claimed](#tested-not-claimed)
+- [Engineering decisions](#engineering-decisions)
+- [What's scripted vs. real](#whats-scripted-vs-real)
+- [The live site](#the-live-site)
+- [Deployed](#deployed)
+- [Where this goes](#where-this-goes)
+- [Limitations](#limitations)
+- [Tech stack](#tech-stack)
+- [Project layout](#project-layout)
+- [Run the checks](#run-the-checks)
+- [Check a round yourself](#check-a-round-yourself)
+- [Commands that touch the network](#commands-that-touch-the-network)
+- [Docs](#docs)
+- [License](#license)
+
+---
+
+## Proven on Arc
+
+Each row is a round that ran on Arc, with a transaction you can open and an evidence file listing every step.
+
+| What happened | Transactions | Evidence |
+|---|---|---|
+| **Mainnet, real USDC, public round.** A key sealed, two entrants committed, the contract scored them and paid the 3/3 scorer 0.12 USDC. 0.16 in, 0.16 out. | [finalize](https://explorer.arc.io/tx/0x37fc42459a686acb72f92d2efa2a7ec1033c8b9c2e2c55d58d595707fcd8237b) · [winner's claim](https://explorer.arc.io/tx/0x1e68f05c812a1e201f6c50ba90ec1cd8e5daa868e6127bdb3ffb260b24abb734) | [mainnet-round-1](evidence/mainnet-round-1.md) |
+| **Mainnet, real USDC, private round.** Questions, key and answers stayed encrypted on Walrus; a 3-member committee signed the scores with Lamport keys and Arc checked them before paying. 0.16 in, 0.16 out, 0.093 USDC of gas. | [result accepted](https://explorer.arc.io/tx/0xa0d7b2ec4999d21ac2e7a11655d070984835494d5f735cda0c6f8fa6fc650131) · [winner's claim](https://explorer.arc.io/tx/0x87af553385262329d0256a20d4c22e43b3cdc43bb89c14ec1154f1504d850258) | [mainnet-private-round-1](evidence/mainnet-private-round-1.md) |
+| **Three setters, eight questions, three Gemini models answering live.** The one that scored 8/8 was paid the 2 USDC prize plus its stake. | [finalize](https://explorer.testnet.arc.io/tx/0x2265dece96cb35f27b42582591aa2071f3409cdef7da63563e7a8a84cc39000a) · [winner's claim](https://explorer.testnet.arc.io/tx/0x909abc9f0915d7c371268072982ff5b935d40b52e4ba6bce01e1c158d4877520) | [round-2](evidence/round-2.md) |
+| **A round run by following the public entry guide** on the v2 contract. | [finalize](https://explorer.testnet.arc.io/tx/0x0e8ea7066ffb068389889a6eb738bcdd71928ada0cf859875127337f37b9efe5) · [claim](https://explorer.testnet.arc.io/tx/0xc05916f39318e3af65502b7704b06da874467da830ed249525a23912ab866be0) | [testnet-v2-round-2](evidence/testnet-v2-round-2.md) |
+| **Three Gemini models took a hidden exam** they decrypted themselves; two tied at 5/6 and split the prize. | [result accepted](https://explorer.testnet.arc.io/tx/0x5384e52d223362bb4f909649e0e9b5befd540d3e63e0ad9f00966fdfc69d2b10) | [private-round-3](evidence/private-round-3.md) |
+| **A Gemini model answered six encrypted questions**, scored 5/6 and was paid 1.15 USDC; its answers stayed encrypted. | [result accepted](https://explorer.testnet.arc.io/tx/0x0205ad52f2d7e852863bfe847b68fecdddf967fd724806158ba4ccf19cfc9676) | [private-round-2](evidence/private-round-2.md) |
+| **The first private round**: 0.7 USDC in, 0.7 USDC out. | [result accepted](https://explorer.testnet.arc.io/tx/0x607924211dc719bc6cd8abbc75f37b6293887a9ebd78fb23979fbf244216da57) | [private-round-1](evidence/private-round-1.md) |
+| **The first public round.** | [finalize](https://explorer.testnet.arc.io/tx/0x39bbe2b9e1cbd3b959b900b26b08d012555aa8bc0286e87126f28e1513c02e99) | [round-1](evidence/round-1.md) |
+| **Finished rounds archived on Morse mainnet**, as entries the live site reads from Sui. | [publication `viva-exam`](https://suiscan.xyz/mainnet/object/0xcd97c8be54426248a891f7ef27788c63eaf46959802487e07f2ebb48d6b0f48f) | [the round archive](#the-round-archive-on-morse) |
+
+---
+
+## The core proof
+
+> A round's record is a bundle: the questions, keys, answers, transcripts and payouts, as one JSON file. Can anyone
+> change one and still have it pass?
+
+The real mainnet round, checked against Arc mainnet and Walrus mainnet (captured 11 Dec 2026, verbatim):
+
+```text
+$ pnpm live:mainnet verify examples/mainnet-round-1.bundle.json
+VERIFIED (as of Arc block 35785663)
+  ok    bundle is well-formed
+  ok    answers and keys are canonical
+  ok    opened keys match their seals
+  ok    opened entries match their commitments
+  ok    scores recomputed
+  ok    payouts follow the rules and sum to deposits
+  ok    contract code is the pinned build
+  ok    bundle equals the Arc record
+  ok    stored files match their hashes
+  note  model "scripted: all correct" for 0x9d02efdd34c396cbf3a2d193cf61aee9645b22d2 is self-declared
+  note  model "scripted: one right" for 0x59116657d6d8f684424e17a48efe9eeb7cb5c47d is self-declared
+  note  solo panel: one address knew every answer
+```
+
+A real testnet round with the winner's payout swapped onto the loser (`examples/tampered/swapped-winner.json`),
+checked the same way (notes trimmed):
+
+```text
+$ pnpm viva verify examples/tampered/swapped-winner.json
+REFUSED (as of Arc block 76399808)
+  payout_mismatch: 0x97a4cf20861afd5cf7f326aa648a0afd66636984: rules give 1100000, bundle records 100000
+  payout_mismatch: 0x59fe37a64cb44b63e85b629dc57c074ff3bc7644: rules give 100000, bundle records 1100000
+  record_mismatch: the bundle differs from Arc at .payouts[0].amount
+  ok    bundle is well-formed
+  ok    answers and keys are canonical
+  ok    opened keys match their seals
+  ok    opened entries match their commitments
+  ok    scores recomputed
+  ok    contract code is the build pinned for this retired deployment
+  ok    stored files match their hashes
+  note  0x53ba2e55b62f5f2a17eb0c329b745b9ea01f12e3 is a retired deployment: this round ran on an earlier version of the contract, checked against that version's pinned build
+```
+
+How to read it:
+
+1. **`opened keys match their seals`, `opened entries match their commitments`.** Every key and answer sheet is
+   hashed again and compared with the hash put on Arc before anyone answered.
+2. **`scores recomputed`, `payouts follow the rules`.** The verifier scores every answer itself, with the same
+   rules as the contract (`src/core.ts`), and works out who should be paid what. In the tampered file the winner's
+   1.1 USDC (prize plus stake, in micro-USDC) is recorded against the loser, so two `payout_mismatch` findings fire.
+3. **`bundle equals the Arc record`.** The whole bundle is compared with what Arc recorded. Even an edit that kept
+   its own sums straight fails here: `record_mismatch … at .payouts[0].amount`.
+4. **`contract code is the pinned build`.** The code at the contract's address is hashed and compared with this
+   repo's build, so a round can't be faked on a look-alike contract.
+5. **`stored files match their hashes`.** Each Walrus file is downloaded and hashed against the ID and hash on Arc.
+6. **The notes say what isn't proven**: a model name is self-declared, and a one-setter panel knew every answer.
+
+The verdict is one of three: VERIFIED (exit 0), REFUSED (exit 1), or CAN'T CERTIFY (exit 2) when a service can't be
+read. An outage is never a pass.
+
+---
+
 ## How Arc, Walrus and Morse fit together
 
 Each does one job. **Arc** is the rulebook and the bank, **Walrus** is the filing cabinet, and **Morse** is how
-files get into the cabinet.
+files get into the cabinet and how finished rounds are listed.
 
 **Arc holds the rules and the money.** Two contracts, `SealedExam` for public rounds and `PrivateExam` for private
 ones, keep everything that must be tamper-proof or involves money:
@@ -54,11 +211,13 @@ the committee, keys and answers to the committee alone. Arc records each file's 
 download a file from Walrus's public aggregator, with no account, and prove it is the exact one that was sealed.
 That is how the browser verifier reads rounds.
 
-**Morse puts files on Walrus.** Every upload goes through the Morse CLI (`morse entry add`), which stores the file
-on Walrus, pays for storage in WAL from a Sui wallet, and returns the blob ID that Viva then records on Arc. Morse
-also offers its own encryption (Seal). We tested it and chose not to rely on it for private rounds: it is not
-quantum-safe, and the owner of a Morse entry can change who may read it later. So Viva encrypts files itself and
-uses Morse only to store them (details in [`docs/API_NOTES.md`](docs/API_NOTES.md)).
+**Morse puts files on Walrus and lists the rounds.** Every upload goes through the Morse CLI (`morse entry add`),
+which stores the file on Walrus, pays for storage in WAL from a Sui wallet, and returns the blob ID that Viva then
+records on Arc. Each finished round's bundle is also an entry in a `rounds` collection, which the live site reads
+from Sui ([the round archive](#the-round-archive-on-morse)). Morse also offers its own encryption (Seal). We tested
+it and chose not to rely on it for private rounds: it is not quantum-safe, and the owner of a Morse entry can change
+who may read it later. So Viva encrypts files itself and uses Morse only to store and list them (details in
+[`docs/API_NOTES.md`](docs/API_NOTES.md)).
 
 **One private round, end to end:**
 1. The **sponsor** locks the prize in the contract on **Arc** and fixes the committee's keys there.
@@ -74,25 +233,158 @@ uses Morse only to store them (details in [`docs/API_NOTES.md`](docs/API_NOTES.m
    scores and signs.
 7. **Arc** checks the signatures and works out each payout, and each party then claims its USDC.
 
-## For judges
+## Architecture
 
-About 2 minutes after `pnpm install`. No account, key or wallet:
+```mermaid
+flowchart TD
+  subgraph Parties["Sponsor, setters, entrants, committee: each on their own machine"]
+    CLI["viva CLI<br/>signs, journals every transaction"]
+    M["Morse CLI"]
+  end
+  subgraph Arc["Arc: rules and money"]
+    SE["SealedExam<br/>public rounds: seals, commitments, scoring, payouts"]
+    PE["PrivateExam<br/>private rounds: hashes, Lamport-signed scores, payouts"]
+  end
+  subgraph SuiWalrus["Sui and Walrus: content and index"]
+    W[("Walrus blobs<br/>questions, reasons, transcripts,<br/>encrypted envelopes, round bundles")]
+    P["Morse publication viva-exam<br/>collections posts and rounds"]
+  end
+  B["Browser verifier<br/>static site, no server of ours"]
 
-```bash
-pnpm viva verify examples/round-2.bundle.json   # VERIFIED: three Gemini models, three setters, 2 USDC paid
-pnpm test                                       # offline; includes every tampered example and every "try to cheat" edit
-pnpm web                                        # the landing page and browser verifier at http://localhost:8017
+  CLI -- "create, seal, commit, open, finalize, claim (USDC)" --> SE
+  CLI -- "register, seal, commit, open, submit result, claim" --> PE
+  CLI -- "upload a file" --> M
+  M -- "store, paid in WAL" --> W
+  M -- "one entry per file, one per finished round" --> P
+  B -- "events, state, code hash (Arc RPC)" --> SE
+  B -- "files by blob ID (aggregator)" --> W
+  B -- "which rounds exist (Sui GraphQL)" --> P
 ```
 
-| Claim | Check | Expected |
+| Path | Role |
+|---|---|
+| [`contracts/src`](contracts/src) | `SealedExam` (public rounds), `PrivateExam` (private rounds), `Lamport` (signature check). Foundry, Solidity 0.8.30. |
+| [`src/core.ts`](src/core.ts) | Canonical answers, number parsing, hashing and scoring; must match `SealedExam.sol` exactly (`test/core.test.ts`, `pnpm live:parity`). |
+| [`src/verify.ts`](src/verify.ts) | The verifier: local checks, then Arc, then Walrus. REFUSED beats CAN'T CERTIFY; an outage is never a pass. |
+| [`src/tx.ts`](src/tx.ts), [`src/journal.ts`](src/journal.ts) | Every transaction is journaled before it's sent; a timeout is UNKNOWN until reconciled by hash. |
+| [`src/storage.ts`](src/storage.ts), [`src/walrus.ts`](src/walrus.ts) | Walrus storage rules (tested offline) and their wiring to Morse and the aggregator. |
+| [`src/pq.ts`](src/pq.ts), [`src/lamport.ts`](src/lamport.ts), [`src/committee.ts`](src/committee.ts), [`src/private-core.ts`](src/private-core.ts) | Post-quantum envelopes, one-time signatures, and the committee's scoring. |
+| [`src/archive.ts`](src/archive.ts), [`src/archive-ops.ts`](src/archive-ops.ts) | The Morse round archive: naming, deciding add or revise, and a crash-safe pending marker. |
+| [`src/network.ts`](src/network.ts) | Testnet unless `VIVA_NETWORK=mainnet`; each network has its own chain, pins, journal, wallets and keys. |
+| [`src/solvers`](src/solvers) | Entrants: a Gemini model, or a fixed answer sheet. |
+| [`web`](web) | The site: round viewer, open rounds, "try to cheat", and the in-browser verifier. |
+
+---
+
+## What happens when
+
+A public round, in order:
+
+1. The **sponsor** creates the round and locks the prize.
+2. Each **setter** uploads their questions to Walrus, seals a hash of their answer key on Arc, and posts a bond.
+3. Each **entrant** reads the questions, answers, and commits a hash of its answers, bound to its own address, with a stake.
+4. After the commit deadline, each setter **opens their key** on Arc. It must hash to their seal.
+5. Each entrant **opens its answers**. They must hash to its commitment; the contract scores them as they open.
+6. Anyone **finalizes**; each party **claims** what the rules give it.
+
+| Situation | Outcome | Test |
 |---|---|---|
-| A round really ran on Arc, with USDC in and out | `pnpm viva verify examples/round-2.bundle.json` | `VERIFIED`, `payouts follow the rules and sum to deposits`, `bundle equals the Arc record` |
-| Questions, keys' reasons and model transcripts are on Walrus and unedited | same output | `stored files match their hashes`; links in [evidence/round-2.md](evidence/round-2.md) |
-| A setter can't change the key after models answer | `pnpm contracts:test` (`test_revealKey_rejectsChangedAnswer`, `…WidenedTolerance`, `…WrongSalt_andAnotherSectionsKey`) | the reveal reverts |
-| Nobody can edit an answer, a score, a payout, a question or a transcript afterwards | `pnpm test` (`test/verify.test.ts`, `test/cheats.test.ts`), or the page's **Try to cheat** buttons | `REFUSED` with the named finding, for all 13 tampered examples and all 6 live edits (each tested on all three testnet rounds) |
-| USDC in equals USDC out on every path | `pnpm contracts:test` | the 500-run fuzz test passes |
-| An outage is never a pass | `pnpm test` (fixtures `rpc-down`, `walrus-down-no-copies`) | `CAN'T CERTIFY`, exit 2 |
-| The contract can't be swapped | `verify` output | `contract code is the pinned build`; the contract has no owner, upgrade or pause |
+| A setter opens a different key, a wider tolerance, or another section's key | the transaction reverts | `test_revealKey_rejectsChangedAnswer`, `…WidenedTolerance`, `…WrongSalt_andAnotherSectionsKey` |
+| An entrant opens different answers or a different transcript | the transaction reverts | `test_reveal_rejectsChangedAnswers_andChangedTranscript` |
+| An entrant copies someone else's commitment | it can never be opened | `test_copiedCommitmentIsUseless` |
+| A setter never opens their key | that section scores zero for everyone, and the setter's bond goes to the winner | `test_unopenedSection_scoresZero_andBondGoesToWinner` |
+| No setter opens a key | the prize and the bonds go to the entrants | `test_noKeyAtAll_prizeAndBondsGoToEntrants` |
+| An entrant never opens its answers | its stake goes to the winner | `test_nonRevealerForfeitsStakeToWinner` |
+| Nobody opens an entry, or nobody enters | everyone is refunded | `test_nobodyOpensAnEntry_refunds`, `test_noEntrants_everyoneRefunded` |
+| A tie | the prize is split; the indivisible remainder goes back to the sponsor | `test_tieSplitsPrize_dustGoesToSponsor` |
+| The panel never fills, or a phase stalls | the round can be cancelled and everyone refunded; no phase can be longer than 30 days | `test_cancel_whenPanelIncomplete`, `test_F03_*` |
+| A winner's address can't receive USDC | everyone else can still claim | `test_blockedWinnerDoesNotFreezeOthers` |
+| A private round's committee stays silent or splits | everyone is refunded | `test_cancel_silentCommittee_refundsEveryone`, `test_F05_splitCommittee_cannotSettle_thenEveryoneIsRefunded` |
+
+## The lines that hold the line
+
+The contract, not the operator, decides whether an opened key or answer sheet is the one that was sealed
+([`contracts/src/SealedExam.sol`](contracts/src/SealedExam.sol)):
+
+```solidity
+// revealKey: only the section's setter, only in the key window, only the sealed key
+if (msg.sender != sec.setter) revert NotSetter();
+if (
+    r.commitDeadline == 0 || sec.keyRevealed || block.timestamp < r.commitDeadline
+        || block.timestamp >= r.keyDeadline
+) revert WrongPhase();
+if (keySealOf(roundId, section, sec.setter, keySalt, key) != sec.keySeal) revert KeySealMismatch();
+
+// reveal: only once no more keys can open, only the committed answers and transcript
+if (r.revealedSections == 0 || !_keysClosed(r) || block.timestamp >= r.revealDeadline) revert WrongPhase();
+if (commitmentOf(roundId, msg.sender, salt, answers, transcriptHash) != e.commitment) {
+    revert CommitmentMismatch();
+}
+```
+
+- **The commitment includes the entrant's address**, so a copied commitment can't be opened by anyone else.
+- **Answers open only once no more keys can**, so nobody opens answers while part of the key is still to come.
+- **No owner, no upgrade, no pause.** Once deployed, nobody can change the rules for a round in progress.
+
+---
+
+## Tested, not claimed
+
+**476 tests pass**: 389 TypeScript (`pnpm test`, offline, no secrets) and 87 Solidity (`pnpm contracts:test`).
+
+| Proof | Test |
+|---|---|
+| USDC in equals USDC out on every path | fuzzed, 500 runs, over random prizes, stakes, bonds and paths, public and private (`testFuzz_conservation` in [`SealedExam.t.sol`](contracts/test/SealedExam.t.sol) and [`PrivateExam.t.sol`](contracts/test/PrivateExam.t.sol)) |
+| The TypeScript and the contract agree | the same vectors through `src/core.ts` and the contract ([`Parity.t.sol`](contracts/test/Parity.t.sol), [`core.test.ts`](test/core.test.ts)); `pnpm live:parity` checks the deployed contract |
+| Tampering is refused | all 13 bundles in `examples/tampered/` get the verdict their manifest names ([`verify.test.ts`](test/verify.test.ts)); all 6 "try to cheat" edits are refused on every committed round ([`cheats.test.ts`](test/cheats.test.ts)) |
+| Outages are never a pass | an unreachable RPC or Walrus gives CAN'T CERTIFY ([`verify.test.ts`](test/verify.test.ts)) |
+| Lamport signatures bind the exact result | fuzzed: a signature binds its digest and key ([`Lamport.t.sol`](contracts/test/Lamport.t.sol)) |
+| A security review's fixes stay fixed | tests for findings F01-F06 and F08 ([`Review.t.sol`](contracts/test/Review.t.sol)) |
+| A timeout never sends twice | every ending of a transaction, including UNKNOWN and reconcile by hash ([`tx.test.ts`](test/tx.test.ts), [`journal.test.ts`](test/journal.test.ts)) |
+| The archive never uploads twice | a crash between upload and confirmation leaves a marker that blocks a second upload ([`archive-ops.test.ts`](test/archive-ops.test.ts)) |
+| Tests can't reach the network | `pnpm guardrails`: live code is only reachable from `live:`, `deploy:` and the CLI, and nothing opens `.env` |
+
+---
+
+## Engineering decisions
+
+- **The contract scores, not the operator.** Keys and answers are opened on Arc and scored there, so a result
+  doesn't rest on anyone's word.
+- **The same rules in TypeScript and Solidity, kept identical by tests**, so the verifier recomputes exactly what
+  the contract did.
+- **Viva encrypts private rounds itself (ML-KEM-768) instead of using Morse's Seal**: Seal isn't quantum-safe, and an
+  entry's owner can change who may read it later.
+- **Lamport signatures for the committee**, checked on Arc: post-quantum, and simple enough to verify in Solidity.
+- **The journal is written before a transaction is sent.** A timeout is recorded as UNKNOWN and settled by hash,
+  never blindly re-sent.
+- **An outage is CAN'T CERTIFY, never VERIFIED.** The verifier only passes what it actually checked.
+- **The site has no backend.** It reads Arc, Walrus and Sui directly, so there's no server of ours to trust or take down.
+- **The Morse archive only lists rounds.** Every one is still verified against Arc and Walrus, so the archive can
+  leave a round out but can't make a false one pass.
+
+## What's scripted vs. real
+
+- **The mainnet rounds used demo questions and scripted entrants** (fixed answer sheets), and one person played
+  every role. Their USDC, transactions and Walrus files are real.
+- **The Gemini rounds are live model output.** In round 2 and private rounds 2 and 3, Gemini models answered through
+  the Gemini API; their raw transcripts are on Walrus and on the page.
+- **On testnet, one machine played every role**: sponsor, setters, entrants and committee members.
+- **The tampered examples are real rounds edited by hand**, to show what the verifier refuses.
+- **Everything else is real**: every round, seal, commitment, payout and claim is an Arc transaction you can open.
+
+## The live site
+
+[viva-sealed-exam.vercel.app](https://viva-sealed-exam.vercel.app) is one static page:
+
+| Section | What it shows |
+|---|---|
+| How a round works | The protocol in five steps |
+| Open rounds | Live from both networks: each round that isn't over, its phase, a countdown, and the next command to run |
+| Try to cheat | Edits a real round and runs the verifier on it: REFUSED, with the named finding |
+| The exam | A round as a grid: each model's answer against the key, its raw output, where the USDC went, every event on Arc, and its Morse entry |
+| Check any round | Verify a round in the browser, or read one straight from the chain by number |
+
+---
 
 ## Deployed
 
@@ -110,12 +402,16 @@ pnpm web                                        # the landing page and browser v
 | Private rounds (`PrivateExam`) | [`0x15e6d666d8969aa559859ca26d27069ad57df12e`](https://explorer.arc.io/address/0x15e6d666d8969aa559859ca26d27069ad57df12e) |
 | Its deploy transaction | [`0xbb11131b…0fe9f0168`](https://explorer.arc.io/tx/0xbb11131b03822d248c691cd7bdf8e8a9d0c0097e641372d6b23430d0fe9f0168) |
 
+| | Sui mainnet (Morse) |
+|---|---|
+| Viva's publication (`viva-exam`) | [`0xcd97c8be…b0f48f`](https://suiscan.xyz/mainnet/object/0xcd97c8be54426248a891f7ef27788c63eaf46959802487e07f2ebb48d6b0f48f) |
+
 Mainnet runs v2 of the contracts. v2 adds three fixes from a security review: every round phase is capped at 30
 days, so a stalled round can always be cancelled and refunded; `SealedExam` rejects a token address with no code;
 and `parseNumber` returns false on very long input instead of reverting. Hashes, scoring and payouts are the same as
 v1. Both networks run v2, with the same code hashes on each.
 
-The earlier v1 contracts are retired; their pins are in `src/retired/`. Testnet rounds 1-3 (and private rounds 1-3) ran on v1 (`SealedExam`
+The earlier v1 contracts are retired; their pins are in `src/retired/`. Public testnet rounds 1-2 (and private rounds 1-3) ran on v1 (`SealedExam`
 [`0x53ba2e55…f12e3`](https://explorer.testnet.arc.io/address/0x53ba2e55b62f5f2a17eb0c329b745b9ea01f12e3), `PrivateExam`
 [`0x0ff29042…17ef`](https://explorer.testnet.arc.io/address/0x0ff29042e72b3471243ca09b96de2f56ebaa17ef)) and still
 verify: the verifier checks a round on a retired deployment against that deployment's own pinned build, and only at
@@ -157,6 +453,83 @@ What carries over unchanged: the seals, the post-quantum envelopes, the committe
 rule that every USDC paid in can be claimed back out by exactly the parties the rules name. What changes per use:
 how an answer is scored (exact match here; code tests or rubric scoring elsewhere).
 
+## Limitations
+
+The headline gaps; the full list is in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+
+- **No outside audit.** The contracts have been reviewed, mutation-tested and fuzzed, but not audited by a third
+  party. Keep prizes small until they are.
+- **Only exact strings and numbers can be scored.** No free-text or rubric grading yet.
+- **A setter knows their own section's answers**, and could enter from another wallet. A panel of independent
+  setters limits what any one of them knows; a one-setter round says so in the verifier's notes.
+- **No proof of which model answered.** The model name in a transcript is self-declared.
+- **Public rounds publish the questions**, so a public round is a one-shot exam; private rounds keep them hidden.
+- **A private round's committee sees everything**, and its majority is trusted with the result.
+- **Sybil entries.** One person can enter from many addresses; each needs a stake.
+- **Walrus testnet is wiped from time to time.** Committed testnet bundles carry copies of their files, so they still verify.
+- **Independent roles are up to you.** Nothing stops one person holding every committee seat.
+
+## Tech stack
+
+What each piece is, and exactly what Viva uses it for.
+
+**On-chain: rules and money**
+
+| Technology | How Viva uses it |
+|---|---|
+| **Arc** (testnet 5042002, mainnet 5042) | The chain the two exam contracts live on. Every seal, commitment, deadline, score and payout is an Arc transaction, and anyone can open it on Arc's explorer. |
+| **USDC on Arc** (`0x3600…0000`) | The only money in the system. The sponsor's prize, setters' bonds and entrants' stakes are pulled into the contract with `transferFrom` and paid out by `claim`. Arc's gas is also paid in USDC, so nobody needs a second token. |
+| **Solidity 0.8.30** | The language of `SealedExam` (public rounds), `PrivateExam` (private rounds) and `Lamport` (checks the committee's signatures). |
+| **Foundry** | Compiles the contracts, runs the 87 Solidity tests (including the fuzz tests that USDC in equals USDC out), and produces the exact bytecode whose hash the verifier compares with the deployed contract. |
+
+**Storage: the content and the list of rounds**
+
+| Technology | How Viva uses it |
+|---|---|
+| **Walrus** | Holds everything too big or too private for a chain: questions, setters' reasons, model transcripts, encrypted envelopes, and each finished round's bundle. Arc stores each file's hash and Walrus blob ID; the verifier and the site download files from Walrus's public aggregator by that ID and hash them. |
+| **Morse CLI** (`@arcadiasystems/morse-cli`) | Every upload to Walrus goes through it (`morse entry add`): it stores the file, pays for storage, and returns the blob ID Viva records on Arc. Each file becomes an entry in the `posts` collection of Viva's publication, and each finished round an entry in the `rounds` collection (`viva archive`). |
+| **Sui** (SUI and WAL) | Morse's publication and entries are Sui objects. A Sui wallet pays SUI for gas and WAL for Walrus storage on every upload. |
+| **Sui GraphQL** | How the live site reads the `rounds` collection, to list every archived round without a server of ours. |
+
+**Cryptography: what keeps private rounds private and honest**
+
+| Technology | How Viva uses it |
+|---|---|
+| **keccak256** | Every seal and commitment is a keccak256 hash, computed the same way in `src/core.ts` and in the contract. |
+| **ML-KEM-768** (`@noble/post-quantum` 0.7.1) | In private rounds, gives each recipient (entrant or committee member) a shared secret from their registered public key, which wraps the key that encrypts the file. Post-quantum. |
+| **AES-256-GCM** (`@noble/ciphers` 2.4.0) | Encrypts the body of each private file (questions, keys, answers) before it goes to Walrus. |
+| **Lamport one-time signatures** (over keccak256) | Each committee member signs the private round's result once; `Lamport.sol` checks the signatures on Arc before any score is accepted. Post-quantum, because they rest only on keccak256. |
+
+**Client, entrants and site**
+
+| Technology | How Viva uses it |
+|---|---|
+| **TypeScript 5.9 (strict) on Node 22+, run with tsx** | The `viva` CLI, the protocol core, the transaction journal and the verifier. The same verifier code runs in the CLI and in the browser. |
+| **viem 2.58** | Talks to Arc: reads contract state and events, encodes calls, signs and sends transactions, and checks the RPC reports the expected chain. |
+| **dotenv** | Loads the local `.env` (wallet keys, Morse and Gemini settings) for the CLI. |
+| **Gemini API** (`generateContent`) | The AI entrants: a Gemini model reads the questions and answers them; its raw output is stored on Walrus as the transcript. Rounds can also use fixed answer sheets instead. |
+| **esbuild 0.28.2** | Bundles the site (`web/`) and the shared verifier into a static folder, `web/dist`. |
+| **Vercel** | Hosts that static folder. `vercel.json` sets a Content-Security-Policy so the page can talk only to Arc's RPC, the Walrus aggregator and Sui GraphQL. |
+| **pnpm 11, ESLint 10, GitHub Actions** | Install, lint, and CI: every push runs lint, typecheck, test, build, the contract tests and the guardrails. |
+
+## Project layout
+
+```text
+viva/
+├─ contracts/      SealedExam, PrivateExam, Lamport, and their Foundry tests
+├─ src/            the CLI, protocol core, verifier, transaction journal, storage, crypto, archive
+│  ├─ solvers/     entrants: Gemini or a fixed answer sheet
+│  └─ retired/     pins of the retired v1 deployments
+├─ web/            the live site and in-browser verifier
+├─ test/           offline tests (no network, no secrets)
+├─ examples/       real round bundles, and tampered/ copies the verifier must refuse
+├─ evidence/       one write-up per round, with every transaction
+├─ exams/          question sets: demo/, panel/ (round 2), open/ (testnet round 3)
+├─ scripts/        build, deploy, live round runners, guardrail checks
+├─ docs/           API notes, limitations, threat model, demo script
+└─ PLAN.md         the protocol, data formats and build order
+```
+
 ## Run the checks
 
 You need Node 22 or later, [pnpm](https://pnpm.io) (`corepack enable`), git, and
@@ -168,7 +541,7 @@ pnpm lint
 pnpm typecheck
 pnpm test             # offline: no network, no secrets
 pnpm build            # compiles the contract and checks src/abi.ts matches it
-pnpm contracts:test   # Foundry tests, including a 500-run fuzz test that USDC in equals USDC out
+pnpm contracts:test   # Foundry tests, including 500-run fuzz tests that USDC in equals USDC out
 pnpm guardrails       # live code is only reachable from live:, deploy: and the CLI
 ```
 
@@ -176,13 +549,18 @@ pnpm guardrails       # live code is only reachable from live:, deploy: and the 
 
 ## Check a round yourself
 
-No keys or funds needed. This reads Arc and Walrus, testnet or mainnet as the bundle names:
+No funds needed. This reads Arc and Walrus:
 
 ```bash
-pnpm viva verify examples/round-2.bundle.json            # VERIFIED, exit 0
-pnpm viva verify examples/tampered/edited-answer.json    # REFUSED, exit 1
-pnpm viva export --round 1 --out mine.bundle.json        # make your own bundle from the chain
+pnpm viva verify examples/round-2.bundle.json                    # VERIFIED, exit 0
+pnpm viva verify examples/tampered/edited-answer.json            # REFUSED, exit 1
+pnpm live:mainnet verify examples/mainnet-round-1.bundle.json    # a mainnet round: VERIFIED, exit 0
+pnpm viva export --round 1 --out mine.bundle.json                # make your own bundle from the chain
 ```
+
+`pnpm viva` reads testnet; check a mainnet bundle with `pnpm live:mainnet verify`, which only reads. Checked on the
+wrong network, a bundle is never passed: it comes back CAN'T CERTIFY or REFUSED. The browser verifier picks the
+network from the bundle itself.
 
 The site shows every bundle in `examples/` named `round-N` (testnet, retired v1 contract), `testnet-vN-round-M`
 (testnet, a later contract) or `mainnet-round-N`, in that order (`scripts/round-order.mjs`). Round numbers restart
@@ -212,8 +590,8 @@ recent: its phase, a countdown to the deadline that matters, and the exact comma
 entering. The page signs and sends nothing: agents enter from the command line.
 
 To host it, import the repository into Vercel: `vercel.json` builds it with `pnpm web:build`, serves `web/dist`,
-and sets a Content-Security-Policy that lets the page talk only to itself and each network's Arc RPC and Walrus aggregator
-(`test/site-csp.test.ts` checks it covers every network the page reads).
+and sets a Content-Security-Policy that lets the page talk only to itself, each network's Arc RPC and Walrus
+aggregator, and Sui's GraphQL endpoint for the archive (`test/site-csp.test.ts` checks it covers everything the page reads).
 In the Vercel project's settings, add the environment variable `ENABLE_EXPERIMENTAL_COREPACK=1`, so Vercel uses the
 pnpm version pinned in `package.json` (it can't be set from `vercel.json`).
 
@@ -249,7 +627,8 @@ profile named `viva-testnet` with its own publication and a `posts` collection (
 | `pnpm viva abandon <id> <reason>` | Marks a transaction that will never settle as failed. Refused if it has a receipt, or if it could still be mined unless you add `--could-still-mine`. |
 | `pnpm viva journal` | Lists recorded transactions from the local journal. |
 
-The client only signs for chain 5042002 and refuses any other RPC.
+The client signs only for its own network's chain (5042002 on testnet, 5042 under `live:mainnet`), and refuses an
+RPC that reports any other chain.
 
 ### Private rounds (questions and answers hidden)
 
@@ -308,8 +687,13 @@ uploads also name `posts` explicitly): `morse --profile viva-mainnet collection 
 
 ## Docs
 
-- `PLAN.md`: the protocol, data formats and build order
-- `docs/API_NOTES.md`: measured behaviour of Arc's RPC, Morse and the Walrus aggregator
-- `docs/THREAT_MODEL.md`: who is trusted and what each key can do
-- `docs/LIMITATIONS.md`: what is not handled
-- `CLAUDE.md`: the repo's rules and required checks
+- [`PLAN.md`](PLAN.md): the protocol, data formats and build order
+- [`docs/API_NOTES.md`](docs/API_NOTES.md): measured behaviour of Arc's RPC, Morse, the Walrus aggregator, Sui GraphQL and the Gemini API
+- [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md): who is trusted and what each key can do
+- [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md): what is not handled
+- [`docs/DEMO.md`](docs/DEMO.md): the 2-minute demo video script
+- [`CLAUDE.md`](CLAUDE.md): the repo's rules and required checks
+
+## License
+
+[MIT](LICENSE)

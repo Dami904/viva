@@ -36,12 +36,21 @@ Nobody holds a key that can change the contract, a sealed key, a committed entry
   the salts, so sealed keys and committed entries can't be opened (bonds and stakes are forfeit). Keep it off
   shared machines and out of shared backups.
 - **`PRIVATE_KEY`:** loss of the testnet USDC in that wallet. The deployed contract is unaffected.
+- **`MAINNET_PRIVATE_KEY`:** loss of the real USDC in mainnet `main`, and of whatever it is owed by rounds it
+  sponsored. Helper wallets under `private/mainnet/` hold real USDC too. The deployed contracts are unaffected, and no
+  other party's escrowed USDC can be taken: payouts go only to the addresses the rules name.
+- **`MAINNET_MORSE_PRIVATE_KEY` (the `viva-mainnet` Morse account):** loss of its SUI and WAL. The same account owns
+  Viva's mainnet Morse publication, so the attacker can add, revise or leave out entries in `posts` and `rounds`.
+  They can't make a false round pass: the site and `viva verify` check every archived bundle against Arc and Walrus,
+  so a planted or edited entry is REFUSED. Leaving rounds out of the archive only hides them from the site's list;
+  the rounds stay on Arc, and their committed bundles stay in this repo.
 - **`GEMINI_API_KEY`:** someone else's usage is billed to the key's owner. No effect on any round.
 - **The Arc RPC provider:** a lying or failing RPC can make a client show wrong data or see no receipt. The
   client treats a missing receipt as UNKNOWN and never re-sends. The verifier reports CAN'T CERTIFY when it
   can't reach the chain, and anyone can re-run it against another RPC.
 - **`ARC_RPC` or `USDC` set wrongly or by an attacker:** the client refuses to sign unless the RPC reports
-  chain 5042002, so a mainnet or other-chain RPC is rejected (`assertChainId`, tested). A wrong `USDC` address
+  its own network's chain, 5042002 on testnet or 5042 under `live:mainnet`, so an RPC for any other chain is
+  rejected (`assertChainId`, tested). On mainnet the testnet overrides in `.env` are ignored. A wrong `USDC` address
   on Arc testnet is not detected: approvals and transfers would go to that token. The deployed contract's own
   token address is fixed at deployment and can't be changed by this setting.
 - **The Walrus aggregator:** it can withhold content or serve wrong bytes. Wrong bytes fail the hash check.

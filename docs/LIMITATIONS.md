@@ -125,14 +125,14 @@ A private round keeps the questions, the answer key and the answers off the publ
 ## Mainnet
 
 The code runs on Arc and Walrus mainnet (`src/network.ts`), both contracts are deployed there (README, Deployed), and
-one small public round has run end to end and verified (`evidence/mainnet-round-1.md`). No private round has run on
-mainnet yet, and:
+one small public round and one small private round have run end to end (`evidence/mainnet-round-1.md`,
+`evidence/mainnet-private-round-1.md`), with demo questions, scripted entrants and one person in every role. And:
 
 - **No outside audit.** The contracts have been reviewed, mutation-tested (every guard caught) and fuzzed, but not
   audited by a third party. Keep prizes small until they are.
 - **Lookups by round number read the current contract.** `viva status`, `viva export`, `viva private status`
-  and the live site's "read a round" all read the v2 contracts. Rounds that ran on the retired v1 contracts (testnet
-  rounds 1-3) are kept as records in `evidence/`, and rounds 1-2 as bundles in `examples/round-N.bundle.json`. Rounds on
+  and the live site's "read a round" all read the v2 contracts. Rounds that ran on the retired v1 contracts (public
+  testnet rounds 1-2, private rounds 1-3) are kept as records in `evidence/`, and rounds 1-2 as bundles in `examples/round-N.bundle.json`. Rounds on
   the current testnet contract are kept as `examples/testnet-v2-round-N.bundle.json`; `viva verify` and the live site
   still verify those bundles, each against its retired deployment's pinned build.
 - **The Morse round archive is curated by one key.** Only Viva's publication owner (and any PublisherCap it issues)

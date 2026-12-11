@@ -1,6 +1,7 @@
 // Build the web page into web/dist: bundle web/main.ts, copy the page and the example bundles beside it.
 // Offline. `node scripts/build-web.mjs --serve` also serves it at http://localhost:8017.
 import fs from "node:fs";
+import { siteRounds } from "./round-order.mjs";
 import * as esbuild from "esbuild";
 
 const out = "web/dist";
@@ -9,7 +10,7 @@ fs.mkdirSync(`${out}/examples/tampered`, { recursive: true });
 for (const f of ["index.html", "style.css"]) fs.copyFileSync(`web/${f}`, `${out}/${f}`);
 fs.cpSync("web/assets", `${out}/assets`, { recursive: true });
 
-const rounds = fs.readdirSync("examples").filter((f) => /^round-\d+\.bundle\.json$/.test(f)).sort((a, b) => parseInt(a.slice(6)) - parseInt(b.slice(6)));
+const rounds = siteRounds(fs.readdirSync("examples"));
 for (const r of rounds) fs.copyFileSync(`examples/${r}`, `${out}/examples/${r}`);
 const manifest = JSON.parse(fs.readFileSync("examples/tampered/manifest.json", "utf8"));
 const tampered = manifest.filter((t) => !t.file.startsWith("../"));

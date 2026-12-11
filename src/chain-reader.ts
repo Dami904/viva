@@ -1,12 +1,13 @@
 // Reading rounds from Arc with any viem public client: the same code serves the CLI (src/evidence.ts) and the
 // web page (web/main.ts), so both export and verify a round identically. No client is created here.
 
-import { keccak256, parseEventLogs, type Address, type Hex, type PublicClient } from "viem";
+import { keccak256, parseAbiItem, parseEventLogs, type Address, type Hex, type PublicClient } from "viem";
 import { abi } from "./abi.js";
 import type { BlobResult } from "./blob.js";
 import { toBase64, type Bundle } from "./bundle.js";
 import { contentHash } from "./core.js";
-import { assertNotAhead, buildChainPart, type ChainReader, type RoundEvent } from "./export-ops.js";
+import { parseQuestions } from "./exam.js";
+import { assertNotAhead, buildChainPart, LOG_SPAN, type ChainReader, type RoundEvent } from "./export-ops.js";
 import type { EntryView, RoundView, SectionView } from "./round-ops.js";
 import { verify, type Report, type VerifyDeps } from "./verify.js";
 
@@ -90,6 +91,74 @@ export function memo<T>(cache: Memo | undefined, key: string, read: () => Promis
   return p;
 }
 
+/** Arc's USDC, the same address on testnet and mainnet. Its ERC-20 interface emits standard Transfer logs (measured). */
+export const USDC_ADDRESS: Address = "0x3600000000000000000000000000000000000000";
+const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
+/** At most this many log queries for one round's transfers (1,000,000 blocks); a longer round is an error. */
+export const MAX_TRANSFER_QUERIES = 200n;
+/** Question reuse is checked against this many of the most recent earlier rounds. */
+export const EARLIER_ROUNDS = 50;
+/** An earlier round's questions file larger than this is counted unread, never parsed. */
+export const EARLIER_FILE_CAP = 1_000_000;
+/** After this many unavailable files in a row, Walrus is taken to be down: the rest aren't fetched, and count unread. */
+const EARLIER_GIVE_UP = 3;
+
+/** USDC Transfer logs from any of `from` to any of `to`, in LOG_SPAN pieces. Throws rather than answer for part. */
+export async function usdcTransfersWith(client: PublicClient, from: string[], to: string[], fromBlock: bigint, toBlock: bigint) {
+  if ((toBlock - fromBlock) / LOG_SPAN + 1n > MAX_TRANSFER_QUERIES) {
+    throw new Error(`the round spans ${toBlock - fromBlock} blocks, too long for this check to scan`);
+  }
+  const senders = new Set(from.map((a) => a.toLowerCase()));
+  const receivers = new Set(to.map((a) => a.toLowerCase()));
+  const out: { from: string; to: string; amount: bigint; tx: string }[] = [];
+  for (let a = fromBlock; a <= toBlock; a += LOG_SPAN) {
+    const b = a + LOG_SPAN - 1n < toBlock ? a + LOG_SPAN - 1n : toBlock;
+    const logs = await client.getLogs({
+      address: USDC_ADDRESS, event: TRANSFER, args: { from: [...senders] as Address[], to: [...receivers] as Address[] }, fromBlock: a, toBlock: b,
+    });
+    for (const l of logs) {
+      const f = String(l.args.from ?? "").toLowerCase();
+      const t = String(l.args.to ?? "").toLowerCase();
+      // Keep only what was asked for, whatever the RPC returns.
+      if (senders.has(f) && receivers.has(t)) out.push({ from: f, to: t, amount: l.args.value ?? 0n, tx: l.transactionHash ?? "" });
+    }
+  }
+  return out;
+}
+
+/** Question prompts of the contract's earlier rounds (the most recent EARLIER_ROUNDS), each file checked against its hash. */
+export async function earlierQuestionsWith(
+  reader: Pick<ChainReader, "getSections">,
+  b: { roundId: string; asOfBlock: number },
+  fetchBlob: (id: string) => Promise<BlobResult>,
+) {
+  const last = Number(b.roundId) - 1;
+  const from = Math.max(1, last - EARLIER_ROUNDS + 1);
+  const rounds: { roundId: number; prompts: string[] }[] = [];
+  let unread = 0;
+  let downInARow = 0;
+  for (let id = from; id <= last; id++) {
+    const prompts: string[] = [];
+    for (const s of await reader.getSections(BigInt(id), BigInt(b.asOfBlock))) {
+      if (!s.isSealed) continue;
+      if (downInARow >= EARLIER_GIVE_UP) {
+        unread++;
+        continue;
+      }
+      const got = await fetchBlob(s.questionsBlobId);
+      downInARow = got.kind === "unavailable" ? downInARow + 1 : 0;
+      try {
+        if (got.kind !== "ok" || got.bytes.length > EARLIER_FILE_CAP || contentHash(got.bytes) !== s.questionsHash) throw new Error("unread");
+        for (const q of parseQuestions(got.bytes, Number(s.questionCount)).questions) if (q?.prompt) prompts.push(q.prompt);
+      } catch {
+        unread++;
+      }
+    }
+    if (prompts.length) rounds.push({ roundId: id, prompts });
+  }
+  return { rounds, unread, from };
+}
+
 export function verifyWith(
   client: PublicClient,
   pin: Pin,
@@ -109,7 +178,7 @@ export function verifyDepsWith(
   cache?: Memo,
   retired: readonly Pin[] = [],
 ): VerifyDeps {
-  return {
+  const deps: VerifyDeps = {
     pinnedCodeHash: pin.codeHash,
     pinnedAddress: pin.address,
     retired,
@@ -135,5 +204,12 @@ export function verifyDepsWith(
       });
       return r.kind === "ok" ? { kind: "ok", bytes: r.bytes.slice() } : r;
     },
+    usdcTransfers: (from, to, fromBlock, toBlock) =>
+      memo(cache, `usdc|${from.join(",")}|${to.join(",")}|${fromBlock}|${toBlock}`, () =>
+        usdcTransfersWith(client, from, to, BigInt(fromBlock), BigInt(toBlock))),
+    earlierQuestions: (b) =>
+      memo(cache, `earlier|${b.contract.toLowerCase()}|${b.roundId}|${b.asOfBlock}`, () =>
+        earlierQuestionsWith(makeReader(client, b.contract), b, (id) => deps.fetchBlob(id))),
   };
+  return deps;
 }

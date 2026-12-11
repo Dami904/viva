@@ -27,8 +27,17 @@ What this project does not do, stated plainly.
 
 - The web page is a static build with no hosting of its own; whoever serves it could serve different code. To
   rule that out, build it yourself (`pnpm web`) or use `pnpm viva verify`.
-- The verifier checks one bundle at a time. Two of its planned warnings are missing: USDC sent from a panel
-  member to an entrant, and question text reused from an earlier round.
+- The verifier checks one bundle at a time. Its two notes that read beyond the round are narrow:
+  - **USDC from a setter to an entrant** looks only for direct ERC-20 `Transfer` logs from a setter's address to an
+    entrant's, between the round's creation and the bundle's block. Money sent through a third wallet, by another
+    token, or off-chain isn't seen. Whether a plain native-value transfer on Arc also emits that log was not measured.
+  - **Reused questions** compares prompt text, ignoring case and spacing, with the same contract's 50 most recent
+    earlier rounds. Reworded questions, and rounds on another contract or network, aren't compared.
+  - Either check that can't read Arc or Walrus says so in a note. Neither ever changes the verdict, and neither can
+    hold it back: past 20 seconds the verdict is given with a note that the checks didn't finish. After three
+    unavailable files in a row the rest aren't fetched, and an earlier questions file over 1 MB isn't read; both
+    count as unread in the note.
+  - The RPC the verifier reads could hide these notes by leaving logs out, as it could the record itself.
 - The verifier assumes each claim emits exactly one `Claimed` log for an account whose claimed flags it sets. That
   holds for the deployed contract and round 1; if it ever didn't, the result would be a false CAN'T CERTIFY, never
   a false VERIFIED.
@@ -55,7 +64,8 @@ What this project does not do, stated plainly.
   one of them has stalled for over 30 seconds.
 - The journal is a local file (`private/journal.json`). Losing it loses the record of undecided transactions,
   not any funds.
-- Contract source is not verified on the Arc explorer.
+- Contract source is verified on Sourcify, which the Arc explorers (Blockscout) read; a reviewer can also rebuild it
+  with the pinned compiler settings and compare code hashes.
 - No external audit of the contract.
 
 ## Private rounds (`PrivateExam`)
@@ -119,7 +129,8 @@ mainnet yet, and:
   and the live site's "read a round" all read the v2 contracts. Rounds that ran on the retired v1 contracts (testnet
   rounds 1-3) are kept as bundles in `examples/` and as records in `evidence/`; `viva verify` and the live site
   still verify those bundles, each against its retired deployment's pinned build.
-- **The browser verifier and the live site read testnet only.** Mainnet rounds are checked from the CLI.
+- **The live site trusts a bundle's chainId to pick the network.** A bundle that names the wrong chain is checked
+  against that chain and refused, never passed; but reading a round by number needs you to pick the network.
 - **Independent roles are your job.** Nothing stops one person from holding every committee seat. On testnet one
   machine played every role; on mainnet the committee should be separate people on separate machines.
 - **Only the deploy asks for confirmation.** `pnpm live:mainnet <command>` runs any CLI command (funding wallets,

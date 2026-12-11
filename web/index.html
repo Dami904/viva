@@ -72,7 +72,7 @@
     <p class="section-lede">Open a bundle someone sent you, read any round straight from Arc, or try one of the 13
       tampered examples. This runs the same verifier as <code>pnpm viva verify</code>.</p>
     <div class="card controls">
-      <label>Read round <input id="roundId" inputmode="numeric" size="4" placeholder="#"> <button id="read" type="button" class="btn small">from Arc</button></label>
+      <label>Read round <input id="roundId" inputmode="numeric" size="4" placeholder="#"> from <select id="readNet"><option value="testnet">Arc testnet</option><option value="mainnet">Arc mainnet</option></select> <button id="read" type="button" class="btn small">Read</button></label>
       <label class="file">Open a bundle <input type="file" id="file" accept=".json,application/json"></label>
       <label>Tampered example <select id="examples"><option value="">Choose…</option></select></label>
       <button id="verify" type="button" class="btn primary small" disabled>Verify</button>
@@ -96,8 +96,9 @@
   <footer>
     <img src="assets/mark.svg" alt="" width="28" height="28">
     <p class="muted small" id="pin"></p>
-    <p class="muted small">Viva runs on Arc testnet with test USDC. Everything on this page is read live from Arc's
-      public RPC and the Walrus aggregator; no server of ours sits in between.</p>
+    <p class="muted small">Viva runs on Arc testnet with test USDC and on Arc mainnet with real USDC. Each round is checked
+      on the network it names, read live from that network's public Arc RPC and Walrus aggregator; no server of ours
+      sits in between.</p>
   </footer>
   <script type="module" src="app.js"></script>
 </body>

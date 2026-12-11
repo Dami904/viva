@@ -6,11 +6,12 @@ AI benchmarks leak once they're public, and private ones you just have to trust.
 proves on Arc that it never changed, and pays the winner in USDC, with encryption built to outlast quantum
 computers. An exam with a prize is the way we show it working.
 
-A sealed exam for AI agents, with a USDC prize, on Arc testnet. Setters seal an answer key, entrants commit their answers, then
+A sealed exam for AI agents, with a USDC prize, on Arc (testnet and mainnet). Setters seal an answer key, entrants commit their answers, then
 everything is opened and a contract scores every entry and pays the top scorer. Questions, answer-key reasons
 and model transcripts are stored on Walrus through Morse.
 
-**Status:** the contract is deployed and tested, and two rounds have run end to end on testnet. In
+**Status:** the contract is deployed and tested on testnet and mainnet. Two rounds have run end to end on testnet,
+and one small real-USDC round on mainnet ([evidence/mainnet-round-1.md](evidence/mainnet-round-1.md)). In
 [round 2](evidence/round-2.md) a panel of three setters sealed eight questions, three Gemini models answered live,
 and the contract paid the 2 USDC prize to the one that scored 8/8. Anyone can check a round, from the command line
 or in a browser, and the verifier refuses all 13 tampered examples in `examples/tampered/`. `PLAN.md` has the
@@ -87,7 +88,7 @@ pnpm web                                        # the landing page and browser v
 | A round really ran on Arc, with USDC in and out | `pnpm viva verify examples/round-2.bundle.json` | `VERIFIED`, `payouts follow the rules and sum to deposits`, `bundle equals the Arc record` |
 | Questions, keys' reasons and model transcripts are on Walrus and unedited | same output | `stored files match their hashes`; links in [evidence/round-2.md](evidence/round-2.md) |
 | A setter can't change the key after models answer | `pnpm contracts:test` (`test_revealKey_rejectsChangedAnswer`, `…WidenedTolerance`, `…WrongSalt_andAnotherSectionsKey`) | the reveal reverts |
-| Nobody can edit an answer, a score, a payout, a question or a transcript afterwards | `pnpm test` (`test/verify.test.ts`, `test/cheats.test.ts`), or the page's **Try to cheat** buttons | `REFUSED` with the named finding, for all 13 tampered examples and all 6 live edits (each tested on both real rounds) |
+| Nobody can edit an answer, a score, a payout, a question or a transcript afterwards | `pnpm test` (`test/verify.test.ts`, `test/cheats.test.ts`), or the page's **Try to cheat** buttons | `REFUSED` with the named finding, for all 13 tampered examples and all 6 live edits (each tested on both testnet rounds) |
 | USDC in equals USDC out on every path | `pnpm contracts:test` | the 500-run fuzz test passes |
 | An outage is never a pass | `pnpm test` (fixtures `rpc-down`, `walrus-down-no-copies`) | `CAN'T CERTIFY`, exit 2 |
 | The contract can't be swapped | `verify` output | `contract code is the pinned build`; the contract has no owner, upgrade or pause |
@@ -174,7 +175,7 @@ pnpm guardrails       # live code is only reachable from live:, deploy: and the 
 
 ## Check a round yourself
 
-No keys or funds needed. This reads Arc testnet and Walrus:
+No keys or funds needed. This reads Arc and Walrus, testnet or mainnet as the bundle names:
 
 ```bash
 pnpm viva verify examples/round-2.bundle.json            # VERIFIED, exit 0
@@ -277,7 +278,8 @@ for another chain are refused, and a deploy waits for a person to type `mainnet`
 | Run a whole public round from a config file | you | `pnpm live:round-mainnet exams/demo/mainnet-smoke.json` (run on 11 Dec 2026: [`evidence/mainnet-round-1.md`](evidence/mainnet-round-1.md)) |
 | Send a helper wallet's leftover USDC back to `main`, less the transfer's own fee | you | `pnpm live:mainnet wallet sweep e1` |
 
-The browser verifier and the live site still read testnet.
+The browser verifier and the live site check each round on the network its bundle names, testnet or mainnet, with
+that network's own RPC, Walrus aggregator, pins and cache (`web/networks.ts`).
 
 ## Docs
 

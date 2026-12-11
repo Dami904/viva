@@ -56,6 +56,17 @@ export interface VerifyDeps {
   /** Earlier versions' deployments (src/retired/). Each is trusted only at its own address, and only running its
    *  own pinned build: an old build anywhere else is refused. */
   retired?: readonly { address: string; codeHash: Hex }[];
+  /**
+   * USDC transfers from any of `from` to any of `to` in blocks fromBlock..toBlock. Optional; only ever adds a note.
+   */
+  usdcTransfers?(from: string[], to: string[], fromBlock: number, toBlock: number): Promise<{ from: string; to: string; amount: bigint; tx: string }[]>;
+  /**
+   * Question prompts of the same contract's earlier rounds, as of the bundle's block, from round `from` on; `unread`
+   * counts earlier sections whose questions couldn't be read or didn't match their hash. Optional; only adds a note.
+   */
+  earlierQuestions?(b: Bundle): Promise<{ rounds: { roundId: number; prompts: string[] }[]; unread: number; from: number }>;
+  /** How long the notes from further reads may take before the verdict is given without them. Default 20 s. */
+  notesDeadlineMs?: number;
   /** Tests only: a stand-in for the payout rules, to prove the deposit check stands on its own. */
   settle?: typeof settle;
 }
@@ -228,12 +239,15 @@ export async function verify(input: unknown, deps: VerifyDeps): Promise<Report> 
 
   mark = findings.length;
   const files: { id: string; hash: Hex; what: string; use?: (bytes: Uint8Array) => void }[] = [];
+  const prompts: (string | undefined)[] = [];
   for (const [i, s] of b.sections.entries()) {
+    const at = prompts.length;
+    prompts.length += s.questionCount;
     files.push({
       id: s.questionsBlobId, hash: s.questionsHash, what: `questions of section ${i}`,
       use: (bytes) => {
         try {
-          parseQuestions(bytes, s.questionCount);
+          parseQuestions(bytes, s.questionCount).questions.forEach((q, j) => (prompts[at + j] = q?.prompt));
         } catch (err) {
           fail("content_malformed", `questions of section ${i}: ${(err as Error).message}`);
         }
@@ -304,5 +318,57 @@ export async function verify(input: unknown, deps: VerifyDeps): Promise<Report> 
       if (top !== undefined && rules[q] && score([rules[q]!], [top]) === 0) warnings.push(`question ${q + 1}: most entrants answered "${top}", which the key marks wrong`);
     }
   }
+  // The verdict never waits on an optional note for long: past the deadline it is given, and the gap is said.
+  const notes: string[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const finished = await Promise.race([
+    notesFromMoreReads(b, deps, prompts, notes).then(() => true),
+    new Promise<false>((r) => (timer = setTimeout(() => r(false), deps.notesDeadlineMs ?? 20_000))),
+  ]);
+  clearTimeout(timer);
+  warnings.push(...notes);
+  if (!finished) warnings.push("could not finish checking for setter-to-entrant USDC and reused questions: timed out");
   return done();
 }
+
+/**
+ * The notes that need reads beyond the round itself. Each only ever adds a note: a read that fails says the check
+ * couldn't run, so a missing note never means "checked and clean" unless the check ran.
+ */
+async function notesFromMoreReads(b: Bundle, deps: VerifyDeps, prompts: (string | undefined)[], warnings: string[]) {
+  const setters = b.sections.map((s) => s.setter);
+  const entrants = b.entries.map((e) => e.entrant);
+  if (deps.usdcTransfers && setters.length && entrants.length) {
+    try {
+      for (const t of await deps.usdcTransfers(setters, entrants, b.createdBlock, b.asOfBlock)) {
+        warnings.push(`setter ${t.from} sent ${formatUsdc(t.amount)} USDC to entrant ${t.to} during the round (tx ${t.tx}): a setter knows the key`);
+      }
+    } catch (err) {
+      warnings.push(`could not check for USDC sent from setters to entrants: ${firstLine(err)}`);
+    }
+  }
+  const mine = new Map<string, number>();
+  prompts.forEach((p, i) => p && !mine.has(norm(p)) && mine.set(norm(p), i));
+  if (deps.earlierQuestions && mine.size) {
+    try {
+      const earlier = await deps.earlierQuestions(b);
+      const seen = new Map<number, number>();
+      for (const r of earlier.rounds) for (const p of r.prompts) {
+        const i = mine.get(norm(p));
+        if (i !== undefined && !seen.has(i)) seen.set(i, r.roundId);
+      }
+      for (const [i, round] of [...seen].sort((x, y) => x[0] - y[0])) warnings.push(`question ${i + 1} was also asked in round ${round} of this contract`);
+      if (earlier.unread) warnings.push(`questions of ${earlier.unread} earlier section(s) could not be read, so reuse was not checked against them`);
+      if (earlier.from > 1) warnings.push(`question reuse was checked against earlier rounds from round ${earlier.from} on`);
+    } catch (err) {
+      warnings.push(`could not check questions against earlier rounds: ${firstLine(err)}`);
+    }
+  }
+}
+
+const firstLine = (err: unknown) => (err as Error).message.split(/\r?\n/)[0];
+const norm = (p: string) => p.toLowerCase().replace(/\s+/g, " ").trim();
+const formatUsdc = (v: bigint) => {
+  const frac = (v % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return frac ? `${v / 1_000_000n}.${frac}` : `${v / 1_000_000n}`;
+};

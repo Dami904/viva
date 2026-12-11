@@ -5,26 +5,24 @@
 // the page as text, never as HTML.
 
 import { createPublicClient, formatUnits, http, type PublicClient } from "viem";
-import { arcTestnet } from "viem/chains";
 import { classifyBlobResponse, type BlobResult } from "../src/blob.js";
 import { fromBase64, parseBundle, type Bundle } from "../src/bundle.js";
-import { exportWith, verifyWith, type Memo, type Pin } from "../src/chain-reader.js";
+import { exportWith, verifyWith } from "../src/chain-reader.js";
 import { CHEATS, type Cheat } from "../src/cheats.js";
 import { formatNumber, score, type KeyItem } from "../src/core.js";
-import deployment from "../src/deployment.json" with { type: "json" };
-import retiredV1 from "../src/retired/deployment.testnet.v1.json" with { type: "json" };
 import { keyFromJson, type PublicSection } from "../src/exam.js";
 import type { Code, Report } from "../src/verify.js";
+import { makeLive, SITE_NETS, siteNetFor, type SiteNet } from "./networks.js";
 
-const RPC = "https://rpc.testnet.arc.io";
-const AGGREGATOR = "https://aggregator.walrus-testnet.walrus.space";
-const EXPLORER = "https://explorer.testnet.arc.io";
-const pin = deployment as Pin;
-// Earlier versions of the contract: rounds that ran on them verify against their own pinned build.
-const retired = [retiredV1 as Pin];
-const client = createPublicClient({ chain: arcTestnet, transport: http(RPC) }) as unknown as PublicClient;
-// Reads that cannot change (Arc as of a past block, content-addressed files), shared by every check on this page.
-const cache: Memo = new Map();
+// One client and one cache per network (see makeLive).
+const on = makeLive((n) => createPublicClient({ chain: n.chain, transport: http(n.rpc) }) as unknown as PublicClient);
+const netOf = (b: unknown) => siteNetFor((b as { chainId?: unknown } | null)?.chainId);
+/** Check a bundle on the network it names, with that network's pins. */
+function check(b: unknown): Promise<Report> {
+  const n = netOf(b);
+  const { client, cache } = on(n);
+  return verifyWith(client, n.pin, b, fetchBlobOn(n), cache, n.retired);
+}
 
 // ── DOM helpers: text only ──
 
@@ -37,24 +35,24 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
 }
 const link = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
 const short = (s: string, n = 6) => (s.length > 2 * n + 3 ? `${s.slice(0, n + 2)}…${s.slice(-n)}` : s);
-const addr = (a: string) => link(`${EXPLORER}/address/${a}`, short(a));
-const tx = (t: string) => link(`${EXPLORER}/tx/${t}`, short(t));
-const blob = (id: string) => link(`${AGGREGATOR}/v1/blobs/${encodeURIComponent(id)}`, short(id, 5));
+const addr = (n: SiteNet, a: string) => link(`${n.explorer}/address/${a}`, short(a));
+const tx = (n: SiteNet, t: string) => link(`${n.explorer}/tx/${t}`, short(t));
+const blob = (n: SiteNet, id: string) => link(`${n.aggregator}/v1/blobs/${encodeURIComponent(id)}`, short(id, 5));
 const usdc = (v: string | bigint) => `${formatUnits(BigInt(v), 6)} USDC`;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ── Walrus from the browser ──
 
-async function fetchBlob(id: string): Promise<BlobResult> {
+const fetchBlobOn = (n: SiteNet) => async (id: string): Promise<BlobResult> => {
   try {
-    const res = await fetch(`${AGGREGATOR}/v1/blobs/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(`${n.aggregator}/v1/blobs/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(30_000) });
     const bytes = new Uint8Array(await res.arrayBuffer());
     const kind = classifyBlobResponse(res.status, res.status === 200 ? "" : new TextDecoder().decode(bytes));
     return kind === "ok" ? { kind, bytes } : kind === "unavailable" ? { kind, why: `HTTP ${res.status}` } : { kind };
   } catch (err) {
     return { kind: "unavailable", why: (err as Error).message };
   }
-}
+};
 
 // ── reading a bundle ──
 
@@ -112,7 +110,7 @@ function renderPaper(b: Bundle, badge: HTMLElement) {
   const rows = b.entries.filter((e) => e.opened).sort((x, y) => y.opened!.score - x.opened!.score);
   $("hero-paper").replaceChildren(
     h("div", { class: "bar" },
-      h("div", {}, h("h3", {}, `Round ${b.roundId}`),
+      h("div", {}, h("h3", {}, roundName(b)),
         h("p", { class: "sub" }, `${rules.length} questions · ${b.sections.length} setter${b.sections.length === 1 ? "" : "s"} · ${b.entries.length} models`)),
       badge),
     h("div", { class: "rows" }, ...rows.map((e, n) => h("div", { class: n === 0 && b.finalized ? "row-r top" : "row-r" },
@@ -125,13 +123,15 @@ function renderPaper(b: Bundle, badge: HTMLElement) {
       h("span", { class: "muted" }, "Scored on-chain")),
   );
 }
+/** "Round 2", or "Mainnet round 1": round numbers restart on each network. */
+const roundName = (b: Bundle) => (netOf(b).name === "mainnet" ? `Mainnet round ${b.roundId}` : `Round ${b.roundId}`);
 const badgeEl = (cls: string, text: string, title: string) => h("span", { class: `badge ${cls}`, title }, text);
 
 async function heroCheck(b: Bundle) {
   renderPaper(b, badgeEl("busy", "CHECKING", "Checking against Arc and Walrus"));
   try {
-    const r = await verifyWith(client, pin, b, fetchBlob, cache, retired);
-    renderPaper(b, badgeEl(CLS[r.verdict], r.verdict, `Checked live in your browser, as of Arc block ${r.asOfBlock ?? "?"}`));
+    const r = await check(b);
+    renderPaper(b, badgeEl(CLS[r.verdict], r.verdict, `Checked live in your browser, as of ${netOf(b).label} block ${r.asOfBlock ?? "?"}`));
   } catch {
     renderPaper(b, badgeEl("unsure", "NOT CHECKED", "The check could not run; reload to try again"));
   }
@@ -143,7 +143,7 @@ function renderStats() {
   const answers = rounds.reduce((s, r) => s + r.bundle.entries.reduce((t, e) => t + (e.opened?.answers.length ?? 0), 0), 0);
   const stat = (n: string, what: string) => h("div", {}, h("b", {}, n), h("span", {}, what));
   $("stats").replaceChildren(
-    stat(String(rounds.length), `rounds run end to end on Arc testnet`),
+    stat(String(rounds.length), `rounds run end to end on Arc (${rounds.filter((r) => netOf(r.bundle).name === "mainnet").length} on mainnet)`),
     stat(formatUnits(paid, 6), "USDC settled by the contract"),
     stat(String(answers), "sealed answers scored on-chain"),
     stat(String(files), "files sealed on Walrus"),
@@ -163,11 +163,11 @@ async function runCheat(c: Cheat | null) {
   const original = rounds[active]!.bundle;
   const b = structuredClone(original);
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#cheat-buttons button")) btn.setAttribute("aria-pressed", String(btn.dataset.id === c?.id));
-  $("cheat-story").replaceChildren(c ? h("span", {}, h("b", {}, `${c.who}: `), c.apply(b)) : h("span", {}, `Round ${b.roundId} exactly as it happened.`));
+  $("cheat-story").replaceChildren(c ? h("span", {}, h("b", {}, `${c.who}: `), c.apply(b)) : h("span", {}, `${roundName(b)} exactly as it happened.`));
   setCheatBusy(true);
   $("cheat-verdict").replaceChildren(busyView("Checking the edited round against Arc and Walrus…"));
   try {
-    $("cheat-verdict").replaceChildren(reportView(await verifyWith(client, pin, b, fetchBlob, cache, retired), c?.expect));
+    $("cheat-verdict").replaceChildren(reportView(await check(b), c?.expect));
   } catch (err) {
     $("cheat-verdict").replaceChildren(h("div", { class: "verdict unsure" }, h("p", {}, `Could not run the check: ${(err as Error).message}`)));
   } finally {
@@ -177,7 +177,7 @@ async function runCheat(c: Cheat | null) {
 
 function renderCheat() {
   $("round-tabs").replaceChildren(...rounds.map((r, i) => {
-    const t = h("button", { type: "button", role: "tab", "aria-selected": String(i === active) }, `Round ${r.bundle.roundId}`);
+    const t = h("button", { type: "button", role: "tab", "aria-selected": String(i === active) }, roundName(r.bundle));
     t.addEventListener("click", () => {
       active = i;
       renderCheat();
@@ -198,6 +198,7 @@ function renderCheat() {
 
 function renderRound(b: Bundle) {
   const t = b.terms;
+  const n = netOf(b);
   const phase = b.cancelled ? "cancelled" : b.finalized ? "finalized" : b.opened ? "open" : "assembling";
   const rules = keyRules(b);
   const questions: { prompt: string; choices?: string[]; section: number; reason?: string }[] = [];
@@ -211,15 +212,16 @@ function renderRound(b: Bundle) {
   });
   const best = b.result.bestScore;
   const won = (e: Bundle["entries"][number]) => b.finalized && e.opened?.score === best;
-  $("exam-title").textContent = `Round ${b.roundId}: the exam, as graded by the contract`;
+  $("exam-title").textContent = `${roundName(b)}: the exam, as graded by the contract`;
 
   const head = h("div", { class: "card" },
     h("dl", { class: "facts" },
       h("dt", {}, "Status"), h("dd", {}, h("span", { class: `pill ${phase}` }, phase), b.finalized ? ` best score ${best}/${rules.length}, ${b.result.winners} winner(s)` : ""),
-      h("dt", {}, "Prize"), h("dd", {}, `${usdc(t.prize)}, from sponsor `, addr(t.sponsor)),
+      h("dt", {}, "Network"), h("dd", {}, n.name === "mainnet" ? `${n.label}, real USDC` : `${n.label}, test USDC`),
+      h("dt", {}, "Prize"), h("dd", {}, `${usdc(t.prize)}, from sponsor `, addr(n, t.sponsor)),
       h("dt", {}, "Stakes"), h("dd", {}, `${usdc(t.stake)} per model, ${usdc(t.bond)} bond per setter`),
-      h("dt", {}, "Setters"), h("dd", {}, ...b.sections.map((s, i) => h("span", { class: "chip" }, `§${i + 1} `, addr(s.setter), ` · ${s.questionCount} q · `, blob(s.questionsBlobId)))),
-      h("dt", {}, "Contract"), h("dd", {}, addr(b.contract)),
+      h("dt", {}, "Setters"), h("dd", {}, ...b.sections.map((s, i) => h("span", { class: "chip" }, `§${i + 1} `, addr(n, s.setter), ` · ${s.questionCount} q · `, blob(n, s.questionsBlobId)))),
+      h("dt", {}, "Contract"), h("dd", {}, addr(n, b.contract)),
     ),
   );
 
@@ -248,7 +250,7 @@ function renderRound(b: Bundle) {
     h("p", { class: "muted small" }, "Raw output, from each model's transcript on Walrus. The sealed answer is this output in canonical form, and the verifier checks they agree."),
     ...b.entries.filter((e) => e.opened).map((e) => {
       const tr = decode<Transcript>(b, e.opened!.transcriptBlobId);
-      return h("details", {}, h("summary", {}, `${modelOf(b, e.entrant)}  `, blob(e.opened!.transcriptBlobId)),
+      return h("details", {}, h("summary", {}, `${modelOf(b, e.entrant)}  `, blob(n, e.opened!.transcriptBlobId)),
         tr ? h("ol", { class: "raw small" }, ...tr.items.map((it) => h("li", {}, h("code", {}, JSON.stringify(it.rawOutput)), " → ",
           h("code", {}, it.canonical || "(blank)"), it.note ? h("span", { class: "muted" }, `  ${it.note}`) : null)))
           : h("p", { class: "muted" }, "Not in this bundle."));
@@ -258,12 +260,12 @@ function renderRound(b: Bundle) {
   const role = (a: string) => (b.entries.some((e) => e.entrant === a) ? modelOf(b, a) : a === t.sponsor ? "sponsor" : "setter");
   const paidIn = BigInt(t.prize) + BigInt(t.bond) * BigInt(b.sections.length) + BigInt(t.stake) * BigInt(b.entries.length);
   const money = h("div", { class: "card" }, h("h3", {}, "Where the USDC went"),
-    h("table", { class: "plain" }, h("tbody", {}, ...b.payouts.map((p) => h("tr", {}, h("td", {}, role(p.account)), h("td", {}, addr(p.account)),
+    h("table", { class: "plain" }, h("tbody", {}, ...b.payouts.map((p) => h("tr", {}, h("td", {}, role(p.account)), h("td", {}, addr(n, p.account)),
       h("td", { class: "num" }, usdc(p.amount)), h("td", { class: "muted small" }, p.claimed ? "claimed" : "claimable"))))),
     h("p", { class: "muted small" }, `Paid in ${usdc(paidIn)}, paid out ${usdc(b.payouts.reduce((s, p) => s + BigInt(p.amount), 0n))}.`),
   );
   const events = h("div", { class: "card" }, h("h3", {}, "On Arc"),
-    h("ol", { class: "events" }, ...b.events.map((e) => h("li", {}, h("code", {}, e.name), " ", tx(e.tx)))));
+    h("ol", { class: "events" }, ...b.events.map((e) => h("li", {}, h("code", {}, e.name), " ", tx(n, e.tx)))));
 
   $("round").replaceChildren(head, grid, h("div", { class: "two" }, transcripts, money), events);
 }
@@ -284,7 +286,8 @@ function loadAny(bundle: unknown, label: string) {
 }
 
 async function init() {
-  $("pin").replaceChildren("Contract ", addr(pin.address), ` · pinned code hash ${short(pin.codeHash, 6)}`);
+  $("pin").replaceChildren(...Object.values(SITE_NETS).flatMap((n, i) => [i ? " · " : "", `${n.label} contract `, addr(n, n.pin.address),
+    ` (code hash ${short(n.pin.codeHash, 6)})`]));
   let list: { rounds: string[]; tampered: { file: string; change: string; expect: { verdict: string } }[] };
   try {
     list = await (await fetch("examples/index.json")).json();
@@ -327,7 +330,7 @@ async function init() {
     btn.disabled = true;
     setStatus(`Checking ${anyInput.label} against Arc and Walrus…`, true);
     try {
-      $("any-verdict").replaceChildren(reportView(await verifyWith(client, pin, anyInput.bundle, fetchBlob, cache, retired)));
+      $("any-verdict").replaceChildren(reportView(await check(anyInput.bundle)));
       setStatus(`Checked ${anyInput.label}.`);
     } catch (err) {
       setStatus(`Could not run the check: ${(err as Error).message}`);
@@ -338,15 +341,16 @@ async function init() {
   $("read").addEventListener("click", async () => {
     const n = $<HTMLInputElement>("roundId").value.trim();
     if (!/^[0-9]+$/.test(n)) return setStatus("Enter a round number.");
+    const net = $<HTMLSelectElement>("readNet").value === "mainnet" ? SITE_NETS.mainnet : SITE_NETS.testnet;
     const btn = $<HTMLButtonElement>("read");
     btn.disabled = true;
-    setStatus(`Reading round ${n} from Arc and Walrus…`, true);
+    setStatus(`Reading round ${n} from ${net.label} and Walrus…`, true);
     try {
-      const b = await exportWith(client, pin, BigInt(n), fetchBlob);
-      loadAny(b, `round ${n} (read from Arc block ${b.asOfBlock})`);
+      const b = await exportWith(on(net).client, net.pin, BigInt(n), fetchBlobOn(net));
+      loadAny(b, `${net.name} round ${n} (read from ${net.label} block ${b.asOfBlock})`);
       renderRound(b);
       const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 2) + "\n"], { type: "application/json" }));
-      $("status").append(" ", h("a", { href: url, download: `round-${n}.bundle.json` }, "Download the bundle."), " It is shown above under The exam.");
+      $("status").append(" ", h("a", { href: url, download: `${net.name === "mainnet" ? "mainnet-" : ""}round-${n}.bundle.json` }, "Download the bundle."), " It is shown above under The exam.");
     } catch (err) {
       setStatus(`Could not read round ${n}: ${(err as Error).message.split("\n")[0]}`);
     } finally {

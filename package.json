@@ -23,7 +23,8 @@
     "fixtures": "tsx scripts/fixtures.ts",
     "live:gemini-probe": "tsx scripts/gemini-probe.ts",
     "web:build": "node scripts/build-web.mjs",
-    "web": "node scripts/build-web.mjs --serve"
+    "web": "node scripts/build-web.mjs --serve",
+    "live:round-mainnet": "node scripts/on-mainnet.mjs scripts/live-round.ts"
   },
   "keywords": [],
   "author": "",

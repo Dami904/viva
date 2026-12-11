@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import { formatUnits, parseUnits } from "viem";
-import { abandon, addressUrl, rebroadcast, reconcile, transferUsdc, txUrl, usdcBalance, USDC_DECIMALS } from "./chain.js";
+import { abandon, addressUrl, rebroadcast, reconcile, sweepUsdc, transferUsdc, txUrl, usdcBalance, USDC_DECIMALS } from "./chain.js";
 import { canonicalize } from "./core.js";
 import type { AuthoredSection } from "./exam.js";
 import { parseBundle } from "./bundle.js";
@@ -36,7 +36,7 @@ const line = (r: JournalRecord) =>
 
 const commands: Record<string, { help: string; run: () => Promise<number> }> = {
   "wallet": {
-    help: "new <name> | list | fund <name> <usdc>   local testnet wallets for setters and entrants",
+    help: "new <name> | list | fund <name> <usdc> | sweep <name>   local wallets for setters and entrants (sweep sends all but the fee back to main)",
     run: async () => {
       const [sub, name, amount] = positional;
       if (sub === "new") console.log(`${name} ${newWallet(name ?? "")}`);
@@ -45,6 +45,10 @@ const commands: Record<string, { help: string; run: () => Promise<number> }> = {
         const to = ensureWallet(name);
         const tx = await transferUsdc(account("main"), to, usdc(amount));
         console.log(`sent ${amount} USDC to ${name} (${to}) ${txUrl(tx)}`);
+      } else if (sub === "sweep") {
+        if (!name || name === "main") throw new Error("usage: wallet sweep <name>   (any wallet but main)");
+        const r = await sweepUsdc(account(name), account("main").address);
+        console.log(r ? `swept ${show(r.amount)} from ${name} to main ${txUrl(r.tx)}` : `${name} holds no more than the fee; nothing sent`);
       } else {
         for (const w of [{ name: "main", address: account("main").address }, ...listWallets()]) {
           console.log(`${w.name.padEnd(10)} ${w.address} ${show(await usdcBalance(w.address))}`);

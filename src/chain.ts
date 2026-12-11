@@ -22,7 +22,7 @@ import { abi } from "./abi.js";
 import type { Domain } from "./core.js";
 import type { JournalRecord } from "./journal.js";
 import { checkPin, network } from "./network.js";
-import { abandonWith, floorFees, rebroadcastWith, reconcileWith, runTx, SEND_ONCE_TRANSPORT, type ReconcileDeps } from "./tx.js";
+import { abandonWith, floorFees, rebroadcastWith, reconcileWith, runTx, SEND_ONCE_TRANSPORT, sweepRequest, type ReconcileDeps } from "./tx.js";
 
 export { OpenRecordError } from "./journal.js";
 export { DefinitiveFailure, UnknownOutcome } from "./tx.js";
@@ -86,7 +86,8 @@ const RECEIPT_TIMEOUT_MS = Number(process.env.SEALED_RECEIPT_TIMEOUT_MS || 120_0
 export function sendTx(
   account: Account,
   action: string,
-  tx: { to?: Address; data: Hex },
+  /** gas and fees: fixed by the caller, so the fee can't exceed what it reserved (sweepUsdc). Otherwise estimated. */
+  tx: { to?: Address; data: Hex; gas?: bigint; maxFeePerGas?: bigint; maxPriorityFeePerGas?: bigint },
   meta: Record<string, unknown> = {},
 ): Promise<TransactionReceipt> {
   const wallet = walletFor(account);
@@ -95,7 +96,8 @@ export function sendTx(
       getChainId: () => publicClient.getChainId(),
       sign: async () => {
         // Estimating gas runs the call, so a revert surfaces here with the contract's own error, before signing.
-        const request = await wallet.prepareTransactionRequest({ ...tx, ...(await fees()) } as never);
+        // The caller's own gas and fees, if it gave any, win over the estimate.
+        const request = await wallet.prepareTransactionRequest({ ...(await fees()), ...tx } as never);
         const serialized = await wallet.signTransaction(request as never);
         return { serialized, hash: keccak256(serialized), nonce: Number((request as { nonce: number }).nonce) };
       },
@@ -174,6 +176,19 @@ export async function transferUsdc(from: Account, to: Address, amount: bigint): 
   const data = encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to, amount] });
   const receipt = await sendTx(from, "transfer", { to: USDC, data }, { to, amount: amount.toString() });
   return receipt.transactionHash;
+}
+
+/**
+ * Send everything `from` holds to `to`, less the fee for this transfer. Returns null, sending nothing, when the balance
+ * doesn't cover the fee.
+ */
+export async function sweepUsdc(from: Account, to: Address): Promise<{ amount: bigint; tx: Hex } | null> {
+  const req = sweepRequest(await usdcBalance(from.address), await fees());
+  if (!req) return null;
+  const { amount, ...limits } = req;
+  const data = encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to, amount] });
+  const receipt = await sendTx(from, "sweep", { to: USDC, data, ...limits }, { to, amount: amount.toString() });
+  return { amount, tx: receipt.transactionHash };
 }
 
 /** Settle every open journal record against the chain. The rules live in `reconcileWith` (src/tx.ts). */

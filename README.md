@@ -210,8 +210,11 @@ pnpm version pinned in `package.json` (it can't be set from `vercel.json`).
 These need a `.env` (copy `.env.example`) with a funded Arc testnet wallet. Anything that stores content on Walrus
 (`live:round`, `seal`, `enter`, `open-key`, `open`, and the uploading private steps `viva private seal`,
 `post-key` and `open`) also needs the Morse CLI (`npm i -g @arcadiasystems/morse-cli`),
-`MORSE_PRIVATE_KEY` and `MORSE_NETWORK=testnet` in `.env`, and a Sui testnet wallet holding SUI and WAL. Testnet
-SUI comes from the browser faucet at faucet.sui.io. Gemini entrants need `GEMINI_API_KEY` and, optionally,
+`MORSE_PRIVATE_KEY` and `MORSE_NETWORK=testnet` in `.env`, a Sui testnet wallet holding SUI and WAL, and a Morse
+profile named `viva-testnet` with its own publication and a `posts` collection (every upload names that profile):
+`morse config add viva-testnet --network testnet --upload-relay auto`, then
+`morse --profile viva-testnet publication create --name Viva --slug <your-slug>` and
+`morse --profile viva-testnet collection create posts`. Testnet SUI comes from the browser faucet at faucet.sui.io. Gemini entrants need `GEMINI_API_KEY` and, optionally,
 `GEMINI_MODEL` (a model ID with hyphens, such as `gemini-3.1-flash-lite`). None of these commands are run by CI.
 
 | Command | What it does |
@@ -260,16 +263,19 @@ throughout; the trade-offs are in `docs/LIMITATIONS.md`.
 ### Mainnet
 
 Everything defaults to testnet. Mainnet is a separate setup: its own Arc key (`MAINNET_PRIVATE_KEY`), Sui key for
-Morse (`MAINNET_MORSE_PRIVATE_KEY`, or Morse's own mainnet profile), contract pins, journal, wallets and committee keys
+Morse (`MAINNET_MORSE_PRIVATE_KEY`, or the account in Morse's `viva-mainnet` profile), contract pins, journal, wallets and committee keys
 (`private/mainnet/`). On mainnet the testnet keys and overrides in `.env` are ignored, journal records and pins made
 for another chain are refused, and a deploy waits for a person to type `mainnet`.
 
 | Step | Who | Command |
 |---|---|---|
 | Fund a new Arc mainnet wallet with USDC, put its key in `.env` as `MAINNET_PRIVATE_KEY`, and set `VIVA_EPOCHS` | you | |
-| Give Morse a funded Sui mainnet account (SUI for gas, WAL for storage): either put its key in `.env` as `MAINNET_MORSE_PRIVATE_KEY` (the same env-key route measured on testnet), or set up a Morse mainnet profile (not yet measured on mainnet) | you | profile route: `morse config add mainnet --network mainnet`, `morse config use mainnet`, `morse account import` |
+| Give Morse a funded Sui mainnet account (SUI for gas, WAL for storage): put its key in `.env` as `MAINNET_MORSE_PRIVATE_KEY`, or import it into the profile below with `morse --profile viva-mainnet account import` | you | |
+| Make Viva's Morse mainnet profile, with its own publication and `posts` collection (nothing carries over from testnet; costs about 0.01 SUI) | you | `morse config add viva-mainnet --network mainnet --upload-relay auto`, `morse --profile viva-mainnet publication create --name Viva --slug <your-slug>`, `morse --profile viva-mainnet collection create posts` |
 | Deploy both contracts; each one asks you to type `mainnet` | you, at a terminal | `pnpm deploy:mainnet`, `pnpm deploy:private-mainnet` |
 | Run any command against mainnet | anyone with the keys | `pnpm live:mainnet <command>`, e.g. `pnpm live:mainnet private status --round 1` |
+| Run a whole public round from a config file | you | `pnpm live:round-mainnet exams/demo/mainnet-smoke.json` (run on 11 Dec 2026: [`evidence/mainnet-round-1.md`](evidence/mainnet-round-1.md)) |
+| Send a helper wallet's leftover USDC back to `main`, less the transfer's own fee | you | `pnpm live:mainnet wallet sweep e1` |
 
 The browser verifier and the live site still read testnet.
 

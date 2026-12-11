@@ -79,6 +79,13 @@ test("reads: only unavailable is tried again; missing is final", async () => {
   assert.equal(n, 1);
 });
 
+test("upload: Morse failing with no output (a missing profile, as measured on mainnet) names the profile to set up, keeps its marker, records nothing", async () => {
+  const w = world({ morseAdd: async () => Promise.reject(Object.assign(new Error("Command failed"), { stderr: "", code: 1 })) });
+  await assert.rejects(w.s.upload("q", bytes("{}")), (e: Error) => /viva-testnet/.test(e.message) && /publication/.test(e.message));
+  assert.equal(w.s.pending().length, 1, "the attempt stays on record");
+  assert.equal(fs.existsSync(path.join(w.dir, "index.json")), false, "nothing is indexed");
+});
+
 test("upload: stores, reads back, records it, and reuses it for the same bytes", async () => {
   const w = world();
   const a = await w.s.upload("q", bytes("{}"));
@@ -151,6 +158,15 @@ test("uploads name the Walrus network on the command line, so the active Morse p
   assert.ok(i >= 0 && args[i + 1] === "testnet", "--network testnet is passed");
   assert.ok(i < args.indexOf("entry"), "--network is a global flag, so it comes before the subcommand");
   assert.deepEqual(args.slice(args.indexOf("entry")), ["entry", "add", "q.json", "-f", "/tmp/q.json", "--content-type", "application/json", "--epochs", "10"]);
+});
+
+test("uploads name Viva's own Morse profile for their network, never Morse's default or another project's", () => {
+  for (const net of ["testnet", "mainnet"]) {
+    const args = morseAddArgs(net, "q.json", "/tmp/q.json", "application/json", "10");
+    const i = args.indexOf("--profile");
+    assert.ok(i >= 0 && args[i + 1] === `viva-${net}`, `--profile viva-${net} is passed`);
+    assert.ok(i < args.indexOf("entry"), "--profile is a global flag, so it comes before the subcommand");
+  }
 });
 
 test("an upload Morse reports on a different network is refused, never recorded, and its spend stays on record", async () => {

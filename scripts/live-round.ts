@@ -1,12 +1,12 @@
 // Run one whole round on Arc testnet from a config file: fund wallets, create, seal, enter, open keys, open
 // entries, finalize, claim. Waits on the chain's clock between phases. Spends testnet USDC, SUI and WAL.
-// Usage: pnpm live:round exams/demo/smoke.json [--round N]
+// Usage: pnpm live:round exams/demo/smoke.json [--round N]   (mainnet: pnpm live:round-mainnet ...)
 // With --round N it resumes that round instead of creating a new one: every step checks the chain first and
 // skips what is already done, and a sealed key or committed entry reuses its saved salt.
 
 import fs from "node:fs";
 import { formatUnits, parseUnits, type Account } from "viem";
-import { addressUrl, chainNow, transferUsdc, txUrl, usdcBalance, USDC_DECIMALS } from "../src/chain.js";
+import { addressUrl, chainNow, NETWORK, transferUsdc, txUrl, usdcBalance, USDC_DECIMALS } from "../src/chain.js";
 import { errorInfo, log } from "../src/log.js";
 import type { AuthoredSection } from "../src/exam.js";
 import * as round from "../src/round.js";
@@ -153,8 +153,9 @@ try {
   console.error(`
 stopped at "${current}": ${errorInfo(err).errorMessage}`);
   if (roundId !== undefined) {
-    console.error(`resume with:  pnpm live:round ${process.argv[2] ?? "exams/demo/smoke.json"} --round ${roundId}`);
-    console.error(`or, if the panel never finished sealing, after the assembly deadline:  pnpm viva cancel --round ${roundId}`);
+    const main = NETWORK.name === "mainnet";
+    console.error(`resume with:  pnpm ${main ? "live:round-mainnet" : "live:round"} ${process.argv[2] ?? "exams/demo/smoke.json"} --round ${roundId}`);
+    console.error(`or, if the panel never finished sealing, after the assembly deadline:  pnpm ${main ? "live:mainnet" : "viva"} cancel --round ${roundId}`);
   }
   process.exitCode = 1;
 }

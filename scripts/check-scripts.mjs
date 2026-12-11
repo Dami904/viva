@@ -90,6 +90,8 @@ const MAINNET_GUARDS = [
   ["scripts/deploy.ts", "deployWithConfirmation({", "a mainnet deploy waits for a person to type mainnet"],
   ["scripts/deploy.ts", "ACTION, NETWORK.chainId, retiredAddresses())", "only this chain's journal records can be pinned"],
   ["scripts/deploy.ts", "checkDeployTx(", "an earlier deployment is checked on-chain before it is pinned"],
+  ["src/chain.ts", "{ to: USDC, data, ...limits }", "a sweep signs with the gas limit and fees its reserve was sized from"],
+  ["src/chain.ts", "{ ...(await fees()), ...tx }", "a caller's fixed gas and fees win over the estimate"],
 ];
 for (const [file, text, why] of MAINNET_GUARDS) {
   if (!fs.existsSync(file)) continue; // only in this repo; the guardrail tests run on small fixture projects

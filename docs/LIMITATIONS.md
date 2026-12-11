@@ -109,7 +109,9 @@ A private round keeps the questions, the answer key and the answers off the publ
 
 ## Mainnet
 
-The code can run on Arc and Walrus mainnet (`src/network.ts`), and both contracts are deployed there (README, Deployed), but no mainnet round has run yet, and:
+The code runs on Arc and Walrus mainnet (`src/network.ts`), both contracts are deployed there (README, Deployed), and
+one small public round has run end to end and verified (`evidence/mainnet-round-1.md`). No private round has run on
+mainnet yet, and:
 
 - **No outside audit.** The contracts have been reviewed, mutation-tested (every guard caught) and fuzzed, but not
   audited by a third party. Keep prizes small until they are.
@@ -122,8 +124,12 @@ The code can run on Arc and Walrus mainnet (`src/network.ts`), and both contract
   machine played every role; on mainnet the committee should be separate people on separate machines.
 - **Only the deploy asks for confirmation.** `pnpm live:mainnet <command>` runs any CLI command (funding wallets,
   creating rounds, entering, claiming) with real USDC and no extra prompt.
-- **No upload relay.** Morse's docs say direct mainnet uploads to about 95 storage nodes can fail with
-  `NotEnoughBlobConfirmationsError` even when nodes are healthy. Viva does not pass `--upload-relay`; a failed upload
-  saves nothing and can be run again.
+- **Morse setup is by hand, per machine.** Uploads name the profile `viva-testnet` or `viva-mainnet`; a machine
+  without that profile, or whose profile has no publication and `posts` collection, fails every upload (safely: the
+  attempt stays on record as pending and nothing is indexed). The upload relay that avoids direct-upload failures on
+  mainnet is a setting on that profile, not something Viva passes.
+- **Helper wallets keep their gas money.** Funding a setter or entrant sends it USDC from `main`; what's left after a
+  round stays there until `wallet sweep <name>` sends it back. A swept wallet needs funding again before it can claim
+  from a round it's still owed money in.
 - **Storage lifetime is a choice.** `VIVA_EPOCHS` must be set on mainnet; blobs disappear after their epochs end,
   and `restore` can put them back from saved copies.

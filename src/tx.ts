@@ -52,6 +52,31 @@ export function assertChainId(actual: number, expected: number = network().chain
   }
 }
 
+/** Gas a sweep reserves for its own USDC transfer: twice the 73,926 measured on Arc mainnet (11 Dec 2026). */
+export const SWEEP_GAS_LIMIT = 150_000n;
+
+/**
+ * How much USDC (6 decimals) a wallet can send away and still pay for the transfer. Arc charges gas in USDC with
+ * 18 decimals, from the same balance, so the reserve is rounded up to a whole 6-decimal unit. 0 if nothing is left.
+ */
+export function sweepAmount(balance: bigint, maxFeePerGas: bigint): bigint {
+  const reserve = (SWEEP_GAS_LIMIT * maxFeePerGas + 10n ** 12n - 1n) / 10n ** 12n;
+  return balance > reserve ? balance - reserve : 0n;
+}
+
+/**
+ * Everything a sweep signs with: the amount, a fixed gas limit, and the same fees the reserve was sized from, so the
+ * most the transfer can be charged always fits in what it leaves behind. null when the balance can't cover the fee.
+ */
+export function sweepRequest(
+  balance: bigint,
+  fees: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint },
+): { amount: bigint; gas: bigint; maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | null {
+  const amount = sweepAmount(balance, fees.maxFeePerGas);
+  if (amount === 0n) return null;
+  return { amount, gas: SWEEP_GAS_LIMIT, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas };
+}
+
 /** Never price a transaction under Arc's floor, whatever the estimate says. */
 export function floorFees(est: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }, floor = MIN_FEE_PER_GAS) {
   const maxFeePerGas = est.maxFeePerGas > floor ? est.maxFeePerGas : floor;

@@ -27,7 +27,16 @@ export interface HttpResponse {
  * active, and a profile switched to mainnet would spend real WAL on uploads this app can never use.
  */
 export function morseAddArgs(network: string, name: string, file: string, contentType: string, epochs: string): string[] {
-  return ["--json", "--network", network, "entry", "add", name, "-f", file, "--content-type", contentType, "--epochs", epochs];
+  return ["--json", "--network", network, "--profile", morseProfile(network), "entry", "add", name, "-f", file, "--content-type", contentType, "--epochs", epochs];
+}
+
+/**
+ * Viva's own Morse profile for a network: `morse config add viva-mainnet --network mainnet`. It holds that network's
+ * publication and collection (nothing carries over between networks), and its name can't collide with Morse's
+ * default profile or another project's.
+ */
+export function morseProfile(network: string): string {
+  return `viva-${network}`;
 }
 
 export interface StorageDeps {
@@ -164,8 +173,16 @@ export function makeStorage(d: StorageDeps) {
       out = JSON.parse(stdout.slice(stdout.indexOf("{")));
     } catch (err) {
       const stderr = String((err as { stderr?: string }).stderr ?? "").slice(-400);
-      log("error", "upload failed or timed out; it may still have been stored", { label, name, hash, stderr, ...errorInfo(err) });
-      throw new Error(`upload of ${label} did not complete. Running the command again is safe: the same bytes get the same blob ID.`, {
+      const profile = morseProfile(d.network);
+      log("error", "upload failed or timed out; it may still have been stored", {
+        label, name, hash, network: d.network, profile, stderr, ...errorInfo(err),
+      });
+      // Measured 11 Dec 2026: with no publication for the network, Morse 0.14.0 exits 1 and prints nothing.
+      const hint = stderr.trim()
+        ? ""
+        : ` Morse printed nothing, which usually means setup: check that \`morse config list\` has a profile named ${profile} ` +
+          `on ${d.network} with a publication and a "posts" collection.`;
+      throw new Error(`upload of ${label} did not complete. Running the command again is safe: the same bytes get the same blob ID.${hint}`, {
         cause: err,
       });
     }

@@ -58,7 +58,7 @@ What this project does not do, stated plainly.
 - Contract source is not verified on the Arc explorer.
 - No external audit of the contract.
 
-## Private rounds (`PrivateExam`, deployed on Arc testnet only)
+## Private rounds (`PrivateExam`)
 
 A private round keeps the questions, the answer key and the answers off the public record. The trade-offs:
 
@@ -113,13 +113,13 @@ The code can run on Arc and Walrus mainnet (`src/network.ts`), and both contract
 
 - **No outside audit.** The contracts have been reviewed, mutation-tested (every guard caught) and fuzzed, but not
   audited by a third party. Keep prizes small until they are.
-- **The deployed contracts don't have the latest fixes.** A later security review fixed three issues on
-  the `contracts-v2` branch, which isn't deployed. Until it is, the deployed contracts:
-  - accept a token address with no code (harmless here: the address is fixed USDC, checked at deploy);
-  - can revert, instead of returning false, when `parseNumber` is called with a very long input (scoring is
-    unaffected);
-  - accept deadlines and phase lengths of any length. A round with a far-future deadline can't be cancelled until
-    it passes, so check a round's deadlines before putting money in.
+- **Testnet runs v1 of the contracts; mainnet runs v2.** The testnet contracts predate three fixes, so on testnet:
+  - `SealedExam` accepts a token address with no code (harmless there: the address is fixed USDC, checked at deploy);
+  - `parseNumber` can revert, instead of returning false, on a very long input (scoring is unaffected);
+  - deadlines and phase lengths have no cap. A round with a far-future deadline can't be cancelled until it
+    passes, so check a round's deadlines before putting money in.
+- **The verifier trusts one build per network.** Moving testnet to v2 would mean teaching it about retired
+  versions first, or testnet rounds 1-3 would stop verifying.
 - **The browser verifier and the live site read testnet only.** Mainnet rounds are checked from the CLI.
 - **Independent roles are your job.** Nothing stops one person from holding every committee seat. On testnet one
   machine played every role; on mainnet the committee should be separate people on separate machines.

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
-import { planDeploy } from "../src/deploy-plan.js";
+import { planDeploy, retiredFrom } from "../src/deploy-plan.js";
 import { createRecord, OpenRecordError, readJournal, SETTLE_AFTER_MS, updateRecord, type JournalRecord } from "../src/journal.js";
 import {
   abandonWith,
@@ -312,6 +312,18 @@ test("deploy plan: a retired version's deployment is skipped, so a new version c
   assert.equal(planDeploy([v1], false, "deploy", 5042002, ["0xbeef"]).kind, "pin");
   // a pin still refuses, retired or not
   assert.equal(planDeploy([], true, "deploy", 5042002, ["0xc0de"]).kind, "refuse-pinned");
+});
+
+test("retired pins: this chain's addresses are read, and a broken file stops the deploy", () => {
+  const pin = (o: object) => JSON.stringify({ chainId: 5042, address: "0xAbC", ...o });
+  assert.deepEqual(
+    retiredFrom([{ name: "a.json", text: pin({}) }, { name: "b.json", text: pin({ chainId: 5042002, address: "0xdef" }) }, { name: "notes.txt", text: "x" }], 5042),
+    ["0xAbC"],
+    "other chains and non-JSON files are ignored",
+  );
+  assert.throws(() => retiredFrom([{ name: "bad.json", text: "{" }], 5042), /bad\.json/);
+  assert.throws(() => retiredFrom([{ name: "typo.json", text: JSON.stringify({ chainId: 5042, adress: "0x1" }) }], 5042), /typo\.json.*address/);
+  assert.throws(() => retiredFrom([{ name: "nochain.json", text: JSON.stringify({ address: "0x1" }) }], 5042), /nochain\.json.*chainId/);
 });
 
 test("abandon: nothing is abandoned if the record was settled meanwhile", async () => {

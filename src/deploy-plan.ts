@@ -37,6 +37,25 @@ export function planDeploy(
   return { kind: "pin", address: done.contractAddress, hash: done.hash, blockNumber: done.blockNumber, record: done };
 }
 
+/** The addresses of `chainId`'s retired pins, from the .json files in src/retired/. A file that doesn't parse or
+ *  lacks a numeric chainId or a string address throws, naming the file: a broken file never passes silently. */
+export function retiredFrom(files: readonly { name: string; text: string }[], chainId: number): string[] {
+  const out: string[] = [];
+  for (const f of files) {
+    if (!f.name.endsWith(".json")) continue;
+    let p: { chainId?: unknown; address?: unknown };
+    try {
+      p = JSON.parse(f.text);
+    } catch (e) {
+      throw new Error(`src/retired/${f.name} is not valid JSON: ${(e as Error).message}`, { cause: e });
+    }
+    if (typeof p.chainId !== "number") throw new Error(`src/retired/${f.name} has no numeric chainId`);
+    if (typeof p.address !== "string" || !/^0x[0-9a-fA-F]+$/.test(p.address)) throw new Error(`src/retired/${f.name} has no address`);
+    if (p.chainId === chainId) out.push(p.address);
+  }
+  return out;
+}
+
 export interface DeployFlowDeps<R = unknown> {
   network: Network;
   deployer: string;

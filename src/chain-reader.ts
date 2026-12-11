@@ -34,9 +34,12 @@ export function makeReader(client: PublicClient, contract: Address): ChainReader
   };
 }
 
-/** Where to start reading logs: the pinned deployment's block if it's that contract, else the bundle's word. */
-const startBlock = (pin: Pin, contract: Address, claimed: number) =>
-  pin.address.toLowerCase() === contract.toLowerCase() ? BigInt(pin.deployBlock) : BigInt(claimed);
+/** Where to start reading logs: a pinned deployment's block (current or retired) if it's that contract, else the
+ *  bundle's word. */
+const startBlock = (pins: readonly Pin[], contract: Address, claimed: number) => {
+  const known = pins.find((p) => p.address.toLowerCase() === contract.toLowerCase());
+  return known ? BigInt(known.deployBlock) : BigInt(claimed);
+};
 
 /**
  * Read a round from Arc as of the latest block and attach a checked copy of every stored file. `localCopy` is a
@@ -93,12 +96,14 @@ export function verifyWith(
   input: unknown,
   fetchBlob: (id: string) => Promise<BlobResult>,
   cache?: Memo,
+  retired: readonly Pin[] = [],
 ): Promise<Report> {
   return verify(input, {
     pinnedCodeHash: pin.codeHash,
     pinnedAddress: pin.address,
+    retired,
     readChain: async (b) => {
-      const start = startBlock(pin, b.contract, b.createdBlock);
+      const start = startBlock([pin, ...retired], b.contract, b.createdBlock);
       const key = `chain|${b.contract.toLowerCase()}|${b.roundId}|${start}|${b.asOfBlock}`;
       return structuredClone(await memo(cache, key, async () => {
         assertNotAhead(BigInt(b.asOfBlock), await client.getBlockNumber());

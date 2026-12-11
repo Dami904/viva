@@ -7,7 +7,8 @@ import { test } from "node:test";
 import type { Hex } from "viem";
 import { chainPart, type Bundle } from "../src/bundle.js";
 import { CHEATS } from "../src/cheats.js";
-import deployment from "../src/deployment.json" with { type: "json" };
+// The example rounds ran on v1 of the testnet contract, now retired.
+import deployment from "../src/retired/deployment.testnet.v1.json" with { type: "json" };
 import { verify, type VerifyDeps } from "../src/verify.js";
 
 const PIN = deployment.codeHash as Hex;

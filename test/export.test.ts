@@ -9,7 +9,8 @@ import { beforeEach, test } from "node:test";
 import type { Address, Hex } from "viem";
 import { ORIGINAL } from "../scripts/fixtures.js";
 import { chainPart, type Bundle } from "../src/bundle.js";
-import deployment from "../src/deployment.json" with { type: "json" };
+// The example rounds ran on v1 of the testnet contract, now retired.
+import deployment from "../src/retired/deployment.testnet.v1.json" with { type: "json" };
 import { keyFromJson } from "../src/exam.js";
 import { assertNotAhead, buildChainPart, IncompleteLogs, type ChainReader, type RoundEvent } from "../src/export-ops.js";
 import { verify, type Report, type VerifyDeps } from "../src/verify.js";
@@ -115,6 +116,37 @@ test("a contract running the pinned build at another address gets a note", async
   const r = await verify(original, d);
   assert.equal(r.verdict, "VERIFIED");
   assert.ok(r.warnings.some((w) => w.includes("is not the pinned deployment")));
+});
+
+// ── retired contract versions ──
+
+const V2 = `0x${"2".repeat(64)}` as Hex;
+const retiredDeps = (code: Hex, retired: { address: string; codeHash: Hex }[]): VerifyDeps => ({
+  pinnedCodeHash: V2,
+  pinnedAddress: "0x0000000000000000000000000000000000000002",
+  retired,
+  readChain: async () => chainPart(original),
+  codeHash: async () => code,
+  fetchBlob: async (id) => ({ kind: "ok", bytes: new Uint8Array(Buffer.from(original.blobs[id]!, "base64")) }),
+});
+
+test("a round on a retired deployment verifies against that deployment's own pinned build", async () => {
+  const v1 = deployment.codeHash as Hex;
+  const r = await verify(original, retiredDeps(v1, [{ address: original.contract.toUpperCase().replace("0X", "0x"), codeHash: v1 }]));
+  assert.equal(r.verdict, "VERIFIED", JSON.stringify(r.findings));
+  assert.ok(r.warnings.some((w) => w.includes("an earlier version")), "the page says it ran on an earlier version");
+  assert.ok(!r.warnings.some((w) => w.includes("is not the pinned deployment")));
+});
+
+test("a retired build is trusted only at its own address", async () => {
+  const v1 = deployment.codeHash as Hex;
+  const elsewhere = await verify(original, retiredDeps(v1, [{ address: "0x00000000000000000000000000000000000000aa", codeHash: v1 }]));
+  assert.equal(elsewhere.verdict, "CAN'T CERTIFY", "an unknown build is never vouched for");
+  assert.deepEqual(elsewhere.findings.map((f) => f.code), ["contract_unpinned"]);
+  // the retired address running anything but its pinned build is refused, even the current build
+  const swapped = await verify(original, retiredDeps(V2, [{ address: original.contract, codeHash: v1 }]));
+  assert.equal(swapped.verdict, "CAN'T CERTIFY");
+  assert.deepEqual(swapped.findings.map((f) => f.code), ["contract_unpinned"]);
 });
 
 // ── exit codes of `viva verify` ──

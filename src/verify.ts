@@ -53,6 +53,9 @@ export interface VerifyDeps {
   fetchBlob(blobId: string): Promise<BlobResult>;
   /** The pinned deployment's address; another address running the same build gets a note. */
   pinnedAddress?: string;
+  /** Earlier versions' deployments (src/retired/). Each is trusted only at its own address, and only running its
+   *  own pinned build: an old build anywhere else is refused. */
+  retired?: readonly { address: string; codeHash: Hex }[];
   /** Tests only: a stand-in for the payout rules, to prove the deposit check stands on its own. */
   settle?: typeof settle;
 }
@@ -197,12 +200,15 @@ export async function verify(input: unknown, deps: VerifyDeps): Promise<Report> 
   }
 
   // 7, 8, 11. The Arc record. An outage here is CAN'T CERTIFY, never a pass.
+  const retiredPin = deps.retired?.find((p) => p.address.toLowerCase() === b.contract.toLowerCase());
   let chain: ChainPart | null = null;
   try {
     const [c, code] = await Promise.all([deps.readChain(b), deps.codeHash(b)]);
     chain = c;
-    if (code.toLowerCase() !== deps.pinnedCodeHash.toLowerCase()) fail("contract_unpinned", `code at ${b.contract} hashes to ${code}, not the pinned build`);
-    else checked.push("contract code is the pinned build");
+    const want = (retiredPin ?? { codeHash: deps.pinnedCodeHash }).codeHash;
+    if (code.toLowerCase() !== want.toLowerCase()) {
+      fail("contract_unpinned", `code at ${b.contract} hashes to ${code}, not the ${retiredPin ? "build pinned for this retired deployment" : "pinned build"}`);
+    } else checked.push(retiredPin ? "contract code is the build pinned for this retired deployment" : "contract code is the pinned build");
   } catch (err) {
     if (err instanceof RecordMissing) fail("record_mismatch", err.message);
     else fail("evidence_unavailable", `Arc could not be read: ${(err as Error).message.split("\n")[0]}`);
@@ -214,7 +220,9 @@ export async function verify(input: unknown, deps: VerifyDeps): Promise<Report> 
   }
 
   // 9, 10. Stored files: the bundle's copy and Walrus must both match the hash on Arc.
-  if (deps.pinnedAddress && deps.pinnedAddress.toLowerCase() !== b.contract.toLowerCase()) {
+  if (retiredPin) {
+    warnings.push(`${b.contract} is a retired deployment: this round ran on an earlier version of the contract, checked against that version's pinned build`);
+  } else if (deps.pinnedAddress && deps.pinnedAddress.toLowerCase() !== b.contract.toLowerCase()) {
     warnings.push(`${b.contract} runs the pinned build but is not the pinned deployment (${deps.pinnedAddress})`);
   }
 

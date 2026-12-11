@@ -12,6 +12,7 @@ import { exportWith, verifyWith, type Memo, type Pin } from "../src/chain-reader
 import { CHEATS, type Cheat } from "../src/cheats.js";
 import { formatNumber, score, type KeyItem } from "../src/core.js";
 import deployment from "../src/deployment.json" with { type: "json" };
+import retiredV1 from "../src/retired/deployment.testnet.v1.json" with { type: "json" };
 import { keyFromJson, type PublicSection } from "../src/exam.js";
 import type { Code, Report } from "../src/verify.js";
 
@@ -19,6 +20,8 @@ const RPC = "https://rpc.testnet.arc.io";
 const AGGREGATOR = "https://aggregator.walrus-testnet.walrus.space";
 const EXPLORER = "https://explorer.testnet.arc.io";
 const pin = deployment as Pin;
+// Earlier versions of the contract: rounds that ran on them verify against their own pinned build.
+const retired = [retiredV1 as Pin];
 const client = createPublicClient({ chain: arcTestnet, transport: http(RPC) }) as unknown as PublicClient;
 // Reads that cannot change (Arc as of a past block, content-addressed files), shared by every check on this page.
 const cache: Memo = new Map();
@@ -127,7 +130,7 @@ const badgeEl = (cls: string, text: string, title: string) => h("span", { class:
 async function heroCheck(b: Bundle) {
   renderPaper(b, badgeEl("busy", "CHECKING", "Checking against Arc and Walrus"));
   try {
-    const r = await verifyWith(client, pin, b, fetchBlob, cache);
+    const r = await verifyWith(client, pin, b, fetchBlob, cache, retired);
     renderPaper(b, badgeEl(CLS[r.verdict], r.verdict, `Checked live in your browser, as of Arc block ${r.asOfBlock ?? "?"}`));
   } catch {
     renderPaper(b, badgeEl("unsure", "NOT CHECKED", "The check could not run; reload to try again"));
@@ -164,7 +167,7 @@ async function runCheat(c: Cheat | null) {
   setCheatBusy(true);
   $("cheat-verdict").replaceChildren(busyView("Checking the edited round against Arc and Walrus…"));
   try {
-    $("cheat-verdict").replaceChildren(reportView(await verifyWith(client, pin, b, fetchBlob, cache), c?.expect));
+    $("cheat-verdict").replaceChildren(reportView(await verifyWith(client, pin, b, fetchBlob, cache, retired), c?.expect));
   } catch (err) {
     $("cheat-verdict").replaceChildren(h("div", { class: "verdict unsure" }, h("p", {}, `Could not run the check: ${(err as Error).message}`)));
   } finally {
@@ -324,7 +327,7 @@ async function init() {
     btn.disabled = true;
     setStatus(`Checking ${anyInput.label} against Arc and Walrus…`, true);
     try {
-      $("any-verdict").replaceChildren(reportView(await verifyWith(client, pin, anyInput.bundle, fetchBlob, cache)));
+      $("any-verdict").replaceChildren(reportView(await verifyWith(client, pin, anyInput.bundle, fetchBlob, cache, retired)));
       setStatus(`Checked ${anyInput.label}.`);
     } catch (err) {
       setStatus(`Could not run the check: ${(err as Error).message}`);

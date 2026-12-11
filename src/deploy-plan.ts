@@ -15,10 +15,20 @@ export type DeployPlan =
 
 /** `action` is the journal action this contract's deployments are recorded under ("deploy" for SealedExam,
  *  "deploy-private" for PrivateExam), so one contract's deployment is never mistaken for another's. Only
- *  records of `chainId` count, so a testnet deployment is never pinned as a mainnet one. */
-export function planDeploy(journal: JournalRecord[], pinExists: boolean, action = "deploy", chainId = 5042002): DeployPlan {
+ *  records of `chainId` count, so a testnet deployment is never pinned as a mainnet one. `retired` lists the
+ *  addresses of earlier versions whose pins were moved to src/retired/: their confirmed deployments are skipped,
+ *  so a new version can be deployed, while the new version's own deployment is still pinned, never repeated. */
+export function planDeploy(
+  journal: JournalRecord[],
+  pinExists: boolean,
+  action = "deploy",
+  chainId = 5042002,
+  retired: readonly string[] = [],
+): DeployPlan {
   if (pinExists) return { kind: "refuse-pinned" };
-  const earlier = journal.filter((r) => r.action === action && r.status !== "FAILED" && recordChainId(r) === chainId);
+  const gone = new Set(retired.map((a) => a.toLowerCase()));
+  const isRetired = (r: JournalRecord) => r.status === "CONFIRMED" && !!r.contractAddress && gone.has(r.contractAddress.toLowerCase());
+  const earlier = journal.filter((r) => r.action === action && r.status !== "FAILED" && recordChainId(r) === chainId && !isRetired(r));
   const open = earlier.find((r) => r.status !== "CONFIRMED");
   if (open) return { kind: "refuse-open", record: open };
   const done = earlier.at(-1);

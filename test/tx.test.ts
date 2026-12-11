@@ -299,6 +299,21 @@ test("deploy plan: each contract counts only its own deployments", () => {
   assert.equal(planDeploy([dep({ action: "deploy-private", status: "SENT" })], false, "deploy-private").kind, "refuse-open");
 });
 
+test("deploy plan: a retired version's deployment is skipped, so a new version can be deployed", () => {
+  const v1 = dep({ contractAddress: "0xC0DE" });
+  assert.equal(planDeploy([v1], false, "deploy", 5042002, ["0xc0de"]).kind, "deploy", "retired, matched case-insensitively");
+  // the new version's own deployment still pins instead of deploying twice
+  const v2 = dep({ id: "d2", hash: "0xee", blockNumber: 60, contractAddress: "0xf00d" });
+  const plan = planDeploy([v1, v2], false, "deploy", 5042002, ["0xc0de"]);
+  assert.equal(plan.kind === "pin" && plan.address, "0xf00d");
+  // an undecided deployment is never skipped: it has no address to match, and it could be the new version
+  assert.equal(planDeploy([v1, dep({ id: "d3", status: "UNKNOWN", contractAddress: undefined })], false, "deploy", 5042002, ["0xc0de"]).kind, "refuse-open");
+  // retiring one address never hides another
+  assert.equal(planDeploy([v1], false, "deploy", 5042002, ["0xbeef"]).kind, "pin");
+  // a pin still refuses, retired or not
+  assert.equal(planDeploy([], true, "deploy", 5042002, ["0xc0de"]).kind, "refuse-pinned");
+});
+
 test("abandon: nothing is abandoned if the record was settled meanwhile", async () => {
   open();
   const settle = rdeps({ getNonce: async () => (updateRecord("r", { status: "CONFIRMED" }), 4) });

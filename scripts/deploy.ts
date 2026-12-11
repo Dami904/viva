@@ -41,8 +41,21 @@ function refuse(message: string, meta: Record<string, unknown>): never {
   process.exit(1);
 }
 
+// Pins of earlier versions, moved to src/retired/ by hand when a new version replaces them. Their deployments are
+// skipped by planDeploy; only pins for this chain count.
+function retiredAddresses(): string[] {
+  const dir = fileURLToPath(new URL("../src/retired/", import.meta.url));
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => JSON.parse(fs.readFileSync(`${dir}${f}`, "utf8")) as { chainId?: number; address?: string })
+    .filter((p) => p.chainId === NETWORK.chainId && typeof p.address === "string")
+    .map((p) => p.address as string);
+}
+
 try {
-  const plan = planDeploy(readJournal(), fs.existsSync(PIN), ACTION, NETWORK.chainId);
+  const plan = planDeploy(readJournal(), fs.existsSync(PIN), ACTION, NETWORK.chainId, retiredAddresses());
   switch (plan.kind) {
     case "refuse-pinned":
       refuse(`${PIN} already exists. This contract is immutable; to deploy a new one, remove that file first.`, { why: plan.kind });

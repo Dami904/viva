@@ -88,7 +88,7 @@ const MAINNET_GUARDS = [
   ["src/walrus.ts", "network().epochs", "mainnet storage epochs are chosen, not defaulted"],
   ["src/walrus.ts", "delete env.MORSE_PRIVATE_KEY", "the testnet Sui key is never passed to a mainnet upload"],
   ["scripts/deploy.ts", "deployWithConfirmation({", "a mainnet deploy waits for a person to type mainnet"],
-  ["scripts/deploy.ts", "ACTION, NETWORK.chainId)", "only this chain's journal records can be pinned"],
+  ["scripts/deploy.ts", "ACTION, NETWORK.chainId, retiredAddresses())", "only this chain's journal records can be pinned"],
   ["scripts/deploy.ts", "checkDeployTx(", "an earlier deployment is checked on-chain before it is pinned"],
 ];
 for (const [file, text, why] of MAINNET_GUARDS) {

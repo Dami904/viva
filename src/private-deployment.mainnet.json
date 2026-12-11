@@ -1,7 +1,7 @@
 {
   "chainId": 5042,
-  "address": "0x42cd666995c79aa9d38420ef5def21f8fe331185",
-  "deployTx": "0x9a88e0ccf1cfd9b4ea8b346594b92ba96fe62f45f2fde1ad14ff5723017aaa81",
-  "deployBlock": 35652501,
-  "codeHash": "0x33b21f90b9abafe54586c7303cee9b0711e1ad8884a0159e4b550fd52667296f"
+  "address": "0x15e6d666d8969aa559859ca26d27069ad57df12e",
+  "deployTx": "0xbb11131b03822d248c691cd7bdf8e8a9d0c0097e641372d6b23430d0fe9f0168",
+  "deployBlock": 35775684,
+  "codeHash": "0x745b225d47185a44359e57e338754c24c2af757caaf5c7538a07c6c67e360107"
 }

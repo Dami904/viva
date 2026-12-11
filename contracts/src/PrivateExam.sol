@@ -28,6 +28,9 @@ contract PrivateExam {
     uint256 public constant MAX_ENTRANTS = 64;
     uint256 public constant MAX_COMMITTEE = 9;
     uint256 public constant MAX_BLOB_ID_BYTES = 128;
+    /// The longest any one phase may last, including the wait until registration closes. Without a cap a
+    /// far-future deadline would keep the prize, bonds and stakes from ever being cancelled back out.
+    uint256 public constant MAX_PHASE_SECONDS = 30 days;
     uint256 public constant MAX_SUI_ADDRESS_BYTES = 66;
     uint256 public constant MLKEM768_PUBLIC_KEY_BYTES = 1184;
     bytes32 public constant RESULT_TAG = keccak256("viva-private-result-1");
@@ -184,10 +187,12 @@ contract PrivateExam {
             prize == 0 || stake == 0 || n == 0 || n > MAX_SECTIONS || questionCounts.length != n || k == 0
                 || committeeKeys.length != k
                 || k > MAX_COMMITTEE || threshold == 0 || threshold > k || 2 * uint256(threshold) <= k
-                || deadlines[0] <= block.timestamp
+                || deadlines[0] <= block.timestamp || deadlines[0] > block.timestamp + MAX_PHASE_SECONDS
         ) revert BadParams();
         for (uint256 i = 1; i < 5; i++) {
-            if (deadlines[i] <= deadlines[i - 1]) revert BadParams();
+            if (deadlines[i] <= deadlines[i - 1] || deadlines[i] - deadlines[i - 1] > MAX_PHASE_SECONDS) {
+                revert BadParams();
+            }
         }
         for (uint256 i = 0; i < k; i++) {
             if (committee[i] == bytes32(0) || committeeKeys[i].length != MLKEM768_PUBLIC_KEY_BYTES) revert BadParams();

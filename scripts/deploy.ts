@@ -13,7 +13,7 @@ import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { encodeDeployData, erc20Abi, keccak256, type Address, type Hex } from "viem";
 import { accountFromEnv, addressUrl, chain, MAIN_KEY_VAR, NETWORK, publicClient, sendTx, txUrl, USDC } from "../src/chain.js";
-import { checkDeployTx, deployWithConfirmation, planDeploy } from "../src/deploy-plan.js";
+import { checkDeployTx, deployWithConfirmation, planDeploy, retiredFrom } from "../src/deploy-plan.js";
 import { readJournal } from "../src/journal.js";
 import { errorInfo, log } from "../src/log.js";
 import { assertChainId } from "../src/tx.js";
@@ -41,8 +41,17 @@ function refuse(message: string, meta: Record<string, unknown>): never {
   process.exit(1);
 }
 
+// Pins of earlier versions, moved to src/retired/ by hand when a new version replaces them. Their deployments are
+// skipped by planDeploy; only pins for this chain count, and a broken file stops the deploy.
+function retiredAddresses(): string[] {
+  const dir = fileURLToPath(new URL("../src/retired/", import.meta.url));
+  if (!fs.existsSync(dir)) return [];
+  const files = fs.readdirSync(dir).map((name) => ({ name, text: fs.readFileSync(`${dir}${name}`, "utf8") }));
+  return retiredFrom(files, NETWORK.chainId);
+}
+
 try {
-  const plan = planDeploy(readJournal(), fs.existsSync(PIN), ACTION, NETWORK.chainId);
+  const plan = planDeploy(readJournal(), fs.existsSync(PIN), ACTION, NETWORK.chainId, retiredAddresses());
   switch (plan.kind) {
     case "refuse-pinned":
       refuse(`${PIN} already exists. This contract is immutable; to deploy a new one, remove that file first.`, { why: plan.kind });

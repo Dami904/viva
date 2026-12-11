@@ -15,16 +15,45 @@ export type DeployPlan =
 
 /** `action` is the journal action this contract's deployments are recorded under ("deploy" for SealedExam,
  *  "deploy-private" for PrivateExam), so one contract's deployment is never mistaken for another's. Only
- *  records of `chainId` count, so a testnet deployment is never pinned as a mainnet one. */
-export function planDeploy(journal: JournalRecord[], pinExists: boolean, action = "deploy", chainId = 5042002): DeployPlan {
+ *  records of `chainId` count, so a testnet deployment is never pinned as a mainnet one. `retired` lists the
+ *  addresses of earlier versions whose pins were moved to src/retired/: their confirmed deployments are skipped,
+ *  so a new version can be deployed, while the new version's own deployment is still pinned, never repeated. */
+export function planDeploy(
+  journal: JournalRecord[],
+  pinExists: boolean,
+  action = "deploy",
+  chainId = 5042002,
+  retired: readonly string[] = [],
+): DeployPlan {
   if (pinExists) return { kind: "refuse-pinned" };
-  const earlier = journal.filter((r) => r.action === action && r.status !== "FAILED" && recordChainId(r) === chainId);
+  const gone = new Set(retired.map((a) => a.toLowerCase()));
+  const isRetired = (r: JournalRecord) => r.status === "CONFIRMED" && !!r.contractAddress && gone.has(r.contractAddress.toLowerCase());
+  const earlier = journal.filter((r) => r.action === action && r.status !== "FAILED" && recordChainId(r) === chainId && !isRetired(r));
   const open = earlier.find((r) => r.status !== "CONFIRMED");
   if (open) return { kind: "refuse-open", record: open };
   const done = earlier.at(-1);
   if (!done) return { kind: "deploy" };
   if (!done.contractAddress || !done.hash || done.blockNumber === undefined) return { kind: "refuse-incomplete", record: done };
   return { kind: "pin", address: done.contractAddress, hash: done.hash, blockNumber: done.blockNumber, record: done };
+}
+
+/** The addresses of `chainId`'s retired pins, from the .json files in src/retired/. A file that doesn't parse or
+ *  lacks a numeric chainId or a string address throws, naming the file: a broken file never passes silently. */
+export function retiredFrom(files: readonly { name: string; text: string }[], chainId: number): string[] {
+  const out: string[] = [];
+  for (const f of files) {
+    if (!f.name.endsWith(".json")) continue;
+    let p: { chainId?: unknown; address?: unknown };
+    try {
+      p = JSON.parse(f.text);
+    } catch (e) {
+      throw new Error(`src/retired/${f.name} is not valid JSON: ${(e as Error).message}`, { cause: e });
+    }
+    if (typeof p.chainId !== "number") throw new Error(`src/retired/${f.name} has no numeric chainId`);
+    if (typeof p.address !== "string" || !/^0x[0-9a-fA-F]+$/.test(p.address)) throw new Error(`src/retired/${f.name} has no address`);
+    if (p.chainId === chainId) out.push(p.address);
+  }
+  return out;
 }
 
 export interface DeployFlowDeps<R = unknown> {

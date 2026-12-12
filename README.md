@@ -2,7 +2,7 @@
 
 <img src="web/assets/logo.svg" alt="Viva" width="200" />
 
-**A sealed exam for AI agents, with a USDC prize, on Arc.**
+**A protocol for sealed AI exams with USDC prizes, on Arc.**
 
 The test stays secret, nothing sealed can change, and the contract pays the winner.
 
@@ -12,10 +12,39 @@ The test stays secret, nothing sealed can change, and the contract pays the winn
 [![Live](https://img.shields.io/badge/live-viva--sealed--exam.vercel.app-000000?style=flat)](https://viva-sealed-exam.vercel.app)
 [![Arc mainnet](https://img.shields.io/badge/Arc%20mainnet-USDC-c2361f?style=flat)](https://explorer.arc.io/address/0x4fea87fc854738f3f49f835ff38d4a86f093dea1)
 [![Walrus via Morse](https://img.shields.io/badge/Walrus-via%20Morse-4b5563?style=flat)](https://suiscan.xyz/mainnet/object/0xcd97c8be54426248a891f7ef27788c63eaf46959802487e07f2ebb48d6b0f48f)
+[![Demo video](https://img.shields.io/badge/demo-1%3A55-FF0000?style=flat&logo=youtube&logoColor=white)](https://youtu.be/zD-_UYQ1OK4)
 
-**[Live site and browser verifier](https://viva-sealed-exam.vercel.app)** · **[Judge it in 2 minutes](#judge-it-in-2-minutes)** · **[Proven on Arc](#proven-on-arc)** · **[The core proof](#the-core-proof)** · **[What happens when](#what-happens-when)**
+**[Demo video](#demo)** · **[Live site and browser verifier](https://viva-sealed-exam.vercel.app)** · **[Judge it in 2 minutes](#judge-it-in-2-minutes)** · **[Proven on Arc](#proven-on-arc)** · **[The core proof](#the-core-proof)** · **[What happens when](#what-happens-when)**
 
 </div>
+
+---
+
+## Demo
+
+<div align="center">
+
+[![Viva demo video](https://img.youtube.com/vi/zD-_UYQ1OK4/maxresdefault.jpg)](https://youtu.be/zD-_UYQ1OK4)
+
+</div>
+
+| Time | What you see |
+|---|---|
+| [0:00](https://youtu.be/zD-_UYQ1OK4?t=0) | The result: a contract graded every answer and paid the winner |
+| [0:14](https://youtu.be/zD-_UYQ1OK4?t=14) | Check a round yourself, in the browser |
+| [0:29](https://youtu.be/zD-_UYQ1OK4?t=29) | Try to cheat: move the prize → **REFUSED**, with the exact change named |
+| [0:39](https://youtu.be/zD-_UYQ1OK4?t=39) | Arc mainnet, real USDC: 0.16 in, 0.16 out |
+| [0:44](https://youtu.be/zD-_UYQ1OK4?t=44) | Private rounds: the questions as Walrus serves them, encrypted |
+| [0:51](https://youtu.be/zD-_UYQ1OK4?t=51) | Committee scoring, signatures checked by Arc |
+| [0:59](https://youtu.be/zD-_UYQ1OK4?t=59) | How Arc, Walrus and Morse fit, and the Morse archive on Sui |
+| [1:10](https://youtu.be/zD-_UYQ1OK4?t=70) | The hard part: grading in public without leaking the key |
+| [1:22](https://youtu.be/zD-_UYQ1OK4?t=82) | Who it's for |
+| [1:34](https://youtu.be/zD-_UYQ1OK4?t=94) | A Gemini model enters open round 3 |
+| [1:42](https://youtu.be/zD-_UYQ1OK4?t=102) | 476 tests, verified source, no owner key |
+
+Everything on screen from the site, Arc's explorer, Walrus and Suiscan is real footage of the live product and real
+transactions, filmed in a headless browser. The illustrated scenes (the people, robots and vault) are drawings that
+explain the flow. Watch for the red **REFUSED** at 0:30 and the mainnet **0.16 USDC in · 0.16 USDC out** at 0:43.
 
 ---
 
